@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@drawable/widget_bg"
+    android:padding="12dp" android:layoutDirection="rtl">
+
+    <LinearLayout android:id="@+id/r_header" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:text="🤍 صلِّ على محمد ﷺ" android:textColor="#F2C94C" android:textSize="13sp" android:textStyle="bold" />
+        <ImageView android:id="@+id/r_next" android:layout_width="26dp" android:layout_height="26dp"
+            android:padding="3dp" android:src="@drawable/ic_widget_refresh" android:contentDescription="next" />
+    </LinearLayout>
+
+    <TextView android:id="@+id/r_text" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:layout_marginTop="6dp"
+        android:gravity="center" android:textColor="#F5F1E6" android:textSize="15sp"
+        android:lineSpacingMultiplier="1.15" android:ellipsize="end" android:maxLines="5"
+        android:text="﴿أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ﴾" />
+
+    <TextView android:id="@+id/r_source" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center" android:textColor="#8FB5A3" android:textSize="11sp" android:text="سورة الرعد ٢٨" />
+</LinearLayout>

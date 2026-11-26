@@ -1,0 +1,697 @@
+/// App State Provider
+/// Manages counts, settings, custom azkar, reminders, prayer times and
+/// keeps the Android home-screen widgets in sync.
+library;
+
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vibration/vibration.dart';
+
+import '../data/azkar_data.dart';
+import '../services/native_bridge.dart';
+import '../services/notification_service.dart';
+import '../services/prayer_times.dart';
+import '../theme/app_themes.dart';
+
+class AppState extends ChangeNotifier {
+  // ---------------------------------------------------------------- state
+  int _currentZikrId = 1;
+  Map<int, int> _counts = {};
+  Map<int, int> _customTargets = {};
+  List<Zikr> _customAzkar = [];
+  String _activeCategory = 'tasbih';
+  bool _isCompleted = false;
+
+  // settings
+  AppTheme _currentTheme = AppTheme.neon;
+  bool _soundEnabled = true;
+  bool _vibrationEnabled = true;
+  String _currentLocale = 'ar';
+
+  // reminders
+  bool _morningNotification = true;
+  bool _eveningNotification = true;
+  bool _sleepNotification = false;
+  bool _dailyNotification = false;
+  int _morningMinutes = 6 * 60 + 30; // minutes from midnight
+  int _eveningMinutes = 17 * 60;
+  int _sleepMinutes = 22 * 60 + 30;
+
+  // salawat voice reminder
+  bool _salawatEnabled = true;
+  int _salawatInterval = 60;
+  int _salawatStart = 8;
+  int _salawatEnd = 23;
+  String _salawatVoice = 'salawat_1';
+
+  // prayer
+  String _cityKey = 'cairo';
+  bool _prayerAtTime = true;
+  int _prayerBefore = 0; // minutes, 0 = off
+  bool _afterPrayerAzkar = true;
+
+  /// Navigation request for HomeScreen (0 counter, 1 library, 2 prayer, 3 settings)
+  int? _requestedTab;
+
+  final AudioPlayer _tickPlayer = AudioPlayer();
+  final AudioPlayer _finishPlayer = AudioPlayer();
+  final AudioPlayer _previewPlayer = AudioPlayer();
+  Timer? _widgetDebounce;
+  StreamSubscription<String>? _tapSub;
+
+  // ---------------------------------------------------------------- getters
+  int get currentZikrId => _currentZikrId;
+  Map<int, int> get counts => _counts;
+  Map<int, int> get customTargets => _customTargets;
+  List<Zikr> get customAzkar => _customAzkar;
+  String get activeCategory => _activeCategory;
+  AppTheme get currentTheme => _currentTheme;
+  bool get soundEnabled => _soundEnabled;
+  bool get vibrationEnabled => _vibrationEnabled;
+  bool get isCompleted => _isCompleted;
+  String get currentLocale => _currentLocale;
+
+  bool get morningNotification => _morningNotification;
+  bool get eveningNotification => _eveningNotification;
+  bool get sleepNotification => _sleepNotification;
+  bool get dailyNotification => _dailyNotification;
+  int get morningMinutes => _morningMinutes;
+  int get eveningMinutes => _eveningMinutes;
+  int get sleepMinutes => _sleepMinutes;
+
+  bool get salawatEnabled => _salawatEnabled;
+  int get salawatInterval => _salawatInterval;
+  int get salawatStart => _salawatStart;
+  int get salawatEnd => _salawatEnd;
+  String get salawatVoice => _salawatVoice;
+
+  String get cityKey => _cityKey;
+  City get city => PrayerTimesCalculator.cityByKey(_cityKey);
+  bool get prayerAtTime => _prayerAtTime;
+  int get prayerBefore => _prayerBefore;
+  bool get afterPrayerAzkar => _afterPrayerAzkar;
+
+  bool get exactAlarmsAllowed => NotificationService().exactAllowed;
+
+  int? takeRequestedTab() {
+    final t = _requestedTab;
+    _requestedTab = null;
+    return t;
+  }
+
+  Zikr? findZikr(int id) {
+    for (final z in _customAzkar) {
+      if (z.id == id) return z;
+    }
+    return AzkarDatabase.getZikrById(id);
+  }
+
+  Zikr? get currentZikr => findZikr(_currentZikrId);
+
+  int get currentCount => _counts[_currentZikrId] ?? 0;
+
+  int countOf(int id) => _counts[id] ?? 0;
+
+  int getEffectiveTarget(Zikr zikr) => _customTargets[zikr.id] ?? zikr.target;
+
+  List<Zikr> get filteredAzkar {
+    if (_activeCategory == 'custom') return _customAzkar;
+    if (_activeCategory == 'all') {
+      return [...AzkarDatabase.getAllAzkar(), ..._customAzkar];
+    }
+    final category = AzkarDatabase.categories[_activeCategory];
+    if (category == null) return [];
+    final customInCategory =
+        _customAzkar.where((z) => z.category == _activeCategory).toList();
+    return [...category.items, ...customInCategory];
+  }
+
+  // ---------------------------------------------------------------- init
+  Future<void> initialize() async {
+    await _loadState();
+    _tapSub = NotificationService().onTap.listen(handlePayload);
+    final launch = NotificationService().launchPayload;
+    if (launch != null) handlePayload(launch);
+    await rescheduleAll();
+    _syncWidgetsNow();
+  }
+
+  @override
+  void dispose() {
+    _tapSub?.cancel();
+    _widgetDebounce?.cancel();
+    _tickPlayer.dispose();
+    _finishPlayer.dispose();
+    _previewPlayer.dispose();
+    super.dispose();
+  }
+
+  /// Notification tap payloads: "zikr:6", "category:morning", "tab:prayer"
+  void handlePayload(String payload) {
+    final parts = payload.split(':');
+    if (parts.length != 2) return;
+    switch (parts[0]) {
+      case 'zikr':
+        final id = int.tryParse(parts[1]);
+        if (id != null && findZikr(id) != null) {
+          _currentZikrId = id;
+          _requestedTab = 0;
+        }
+        break;
+      case 'category':
+        if (AzkarDatabase.categories.containsKey(parts[1])) {
+          _activeCategory = parts[1];
+          _requestedTab = 1;
+        }
+        break;
+      case 'tab':
+        _requestedTab = parts[1] == 'prayer' ? 2 : 0;
+        break;
+    }
+    notifyListeners();
+    _saveState();
+  }
+
+  Map<int, int> _decodeIntMap(String? json) {
+    if (json == null || json.isEmpty) return {};
+    try {
+      final decoded = jsonDecode(json) as Map<String, dynamic>;
+      return decoded.map((k, v) => MapEntry(int.parse(k), (v as num).toInt()));
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> _loadState() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _counts = _decodeIntMap(prefs.getString('counts'));
+      _customTargets = _decodeIntMap(prefs.getString('customTargets'));
+
+      final customJson = prefs.getString('customAzkar');
+      if (customJson != null) {
+        final decoded = jsonDecode(customJson) as List;
+        _customAzkar = decoded
+            .map((j) => Zikr.fromJson(Map<String, dynamic>.from(j)))
+            .toList();
+      }
+
+      _currentZikrId = prefs.getInt('currentZikrId') ?? 1;
+      if (findZikr(_currentZikrId) == null) _currentZikrId = 1;
+      _activeCategory = prefs.getString('activeCategory') ?? 'tasbih';
+      if (_activeCategory != 'all' &&
+          _activeCategory != 'custom' &&
+          !AzkarDatabase.categories.containsKey(_activeCategory)) {
+        _activeCategory = 'tasbih';
+      }
+      final themeIndex = prefs.getInt('themeIndex') ?? 0;
+      _currentTheme =
+          AppTheme.values[themeIndex.clamp(0, AppTheme.values.length - 1)];
+      _soundEnabled = prefs.getBool('soundEnabled') ?? true;
+      _vibrationEnabled = prefs.getBool('vibrationEnabled') ?? true;
+      _currentLocale = prefs.getString('currentLocale') ?? 'ar';
+
+      _morningNotification = prefs.getBool('morningNotification') ?? true;
+      _eveningNotification = prefs.getBool('eveningNotification') ?? true;
+      _sleepNotification = prefs.getBool('sleepNotification') ?? false;
+      _dailyNotification = prefs.getBool('dailyNotification') ?? false;
+      _morningMinutes = prefs.getInt('morningMinutes') ?? _morningMinutes;
+      _eveningMinutes = prefs.getInt('eveningMinutes') ?? _eveningMinutes;
+      _sleepMinutes = prefs.getInt('sleepMinutes') ?? _sleepMinutes;
+
+      _salawatEnabled = prefs.getBool('salawatEnabled') ?? true;
+      _salawatInterval = prefs.getInt('salawatInterval') ?? 60;
+      _salawatStart = prefs.getInt('salawatStart') ?? 8;
+      _salawatEnd = prefs.getInt('salawatEnd') ?? 23;
+      _salawatVoice = prefs.getString('salawatVoice') ?? 'salawat_1';
+
+      _cityKey = prefs.getString('cityKey') ?? 'cairo';
+      _prayerAtTime = prefs.getBool('prayerAtTime') ?? true;
+      _prayerBefore = prefs.getInt('prayerBefore') ?? 0;
+      _afterPrayerAzkar = prefs.getBool('afterPrayerAzkar') ?? true;
+
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Error loading state: $e');
+    }
+  }
+
+  /// Called when the app returns to foreground: the home-screen orb widget
+  /// may have changed counts while the app was in the background.
+  Future<void> reloadFromDisk() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      _counts = _decodeIntMap(prefs.getString('counts'));
+      _currentZikrId = prefs.getInt('currentZikrId') ?? _currentZikrId;
+      if (findZikr(_currentZikrId) == null) _currentZikrId = 1;
+      notifyListeners();
+
+      // re-plan prayer alerts once per day so they never run out
+      final today = DateTime.now();
+      final stamp = '${today.year}-${today.month}-${today.day}';
+      if (prefs.getString('lastScheduleDay') != stamp) {
+        await rescheduleAll();
+      }
+      _syncWidgetsNow();
+    } catch (e) {
+      debugPrint('reload failed: $e');
+    }
+  }
+
+  Future<void> _saveState() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+          'counts', jsonEncode(_counts.map((k, v) => MapEntry('$k', v))));
+      await prefs.setString('customTargets',
+          jsonEncode(_customTargets.map((k, v) => MapEntry('$k', v))));
+      await prefs.setString(
+          'customAzkar', jsonEncode(_customAzkar.map((z) => z.toJson()).toList()));
+      await prefs.setInt('currentZikrId', _currentZikrId);
+      await prefs.setString('activeCategory', _activeCategory);
+      await prefs.setInt('themeIndex', _currentTheme.index);
+      await prefs.setBool('soundEnabled', _soundEnabled);
+      await prefs.setBool('vibrationEnabled', _vibrationEnabled);
+      await prefs.setString('currentLocale', _currentLocale);
+
+      await prefs.setBool('morningNotification', _morningNotification);
+      await prefs.setBool('eveningNotification', _eveningNotification);
+      await prefs.setBool('sleepNotification', _sleepNotification);
+      await prefs.setBool('dailyNotification', _dailyNotification);
+      await prefs.setInt('morningMinutes', _morningMinutes);
+      await prefs.setInt('eveningMinutes', _eveningMinutes);
+      await prefs.setInt('sleepMinutes', _sleepMinutes);
+
+      await prefs.setBool('salawatEnabled', _salawatEnabled);
+      await prefs.setInt('salawatInterval', _salawatInterval);
+      await prefs.setInt('salawatStart', _salawatStart);
+      await prefs.setInt('salawatEnd', _salawatEnd);
+      await prefs.setString('salawatVoice', _salawatVoice);
+
+      await prefs.setString('cityKey', _cityKey);
+      await prefs.setBool('prayerAtTime', _prayerAtTime);
+      await prefs.setInt('prayerBefore', _prayerBefore);
+      await prefs.setBool('afterPrayerAzkar', _afterPrayerAzkar);
+    } catch (e) {
+      debugPrint('Error saving state: $e');
+    }
+  }
+
+  // ---------------------------------------------------------------- counting
+  void selectZikr(int id) {
+    _currentZikrId = id;
+    notifyListeners();
+    _saveState();
+    _scheduleWidgetSync();
+  }
+
+  /// Select a zikr and jump to the counter (orb) tab.
+  void sendToOrb(int id) {
+    _currentZikrId = id;
+    _requestedTab = 0;
+    notifyListeners();
+    _saveState();
+    _scheduleWidgetSync();
+  }
+
+  void setCategory(String category) {
+    _activeCategory = category;
+    notifyListeners();
+    _saveState();
+  }
+
+  void _feedback({required bool reachedTarget}) {
+    if (_soundEnabled) {
+      _tickPlayer.stop().then((_) {
+        _tickPlayer.play(AssetSource('sounds/tick.wav'),
+            mode: PlayerMode.lowLatency);
+      });
+    }
+    if (_vibrationEnabled) {
+      if (reachedTarget) {
+        Vibration.vibrate(pattern: [0, 100, 50, 100]);
+      } else {
+        Vibration.vibrate(duration: 30);
+      }
+    }
+  }
+
+  /// Count any zikr by id (used by the orb and by quick-count in the library).
+  /// Returns true when this tap completed the target.
+  bool incrementZikr(int id, {bool fromOrb = false}) {
+    final zikr = findZikr(id);
+    if (zikr == null) return false;
+    final newCount = (_counts[id] ?? 0) + 1;
+    final target = getEffectiveTarget(zikr);
+    _counts[id] = newCount;
+    final completedNow = target > 0 && newCount == target;
+
+    _feedback(reachedTarget: target > 0 && newCount >= target);
+
+    if (completedNow) {
+      if (_soundEnabled) {
+        _finishPlayer.stop().then((_) {
+          _finishPlayer.play(AssetSource('sounds/finish.wav'));
+        });
+      }
+      if (fromOrb) {
+        _isCompleted = true;
+        Future.delayed(const Duration(seconds: 3), () {
+          _isCompleted = false;
+          notifyListeners();
+        });
+      }
+    }
+    notifyListeners();
+    _saveState();
+    _scheduleWidgetSync();
+    return completedNow;
+  }
+
+  Future<void> increment() async {
+    incrementZikr(_currentZikrId, fromOrb: true);
+  }
+
+  void resetZikr(int id) {
+    _counts[id] = 0;
+    notifyListeners();
+    _saveState();
+    _scheduleWidgetSync();
+  }
+
+  void resetCurrent() => resetZikr(_currentZikrId);
+
+  void resetAll() {
+    _counts.clear();
+    notifyListeners();
+    _saveState();
+    _scheduleWidgetSync();
+  }
+
+  void setCustomTarget(int zikrId, int target) {
+    _customTargets[zikrId] = target;
+    notifyListeners();
+    _saveState();
+    _scheduleWidgetSync();
+  }
+
+  void addCustomZikr(String text, int target, String category) {
+    final id = DateTime.now().millisecondsSinceEpoch;
+    _customAzkar.add(Zikr(
+      id: id,
+      text: text,
+      target: target,
+      category: category,
+      isCustom: true,
+    ));
+    notifyListeners();
+    _saveState();
+  }
+
+  void updateCustomZikr(int id, String text, int target) {
+    final index = _customAzkar.indexWhere((z) => z.id == id);
+    if (index >= 0) {
+      _customAzkar[index] =
+          _customAzkar[index].copyWith(text: text, target: target);
+      notifyListeners();
+      _saveState();
+      _scheduleWidgetSync();
+    }
+  }
+
+  void deleteCustomZikr(int id) {
+    _customAzkar.removeWhere((z) => z.id == id);
+    _counts.remove(id);
+    _customTargets.remove(id);
+    if (_currentZikrId == id) _currentZikrId = 1;
+    notifyListeners();
+    _saveState();
+    _scheduleWidgetSync();
+  }
+
+  void nextZikr() {
+    final list = filteredAzkar;
+    if (list.isEmpty) return;
+    final currentIndex = list.indexWhere((z) => z.id == _currentZikrId);
+    _currentZikrId = list[(currentIndex + 1) % list.length].id;
+    notifyListeners();
+    _saveState();
+    _scheduleWidgetSync();
+  }
+
+  // ---------------------------------------------------------------- settings
+  void setTheme(AppTheme theme) {
+    _currentTheme = theme;
+    notifyListeners();
+    _saveState();
+  }
+
+  void cycleTheme() {
+    _currentTheme =
+        AppTheme.values[(_currentTheme.index + 1) % AppTheme.values.length];
+    notifyListeners();
+    _saveState();
+  }
+
+  void toggleSound() {
+    _soundEnabled = !_soundEnabled;
+    notifyListeners();
+    _saveState();
+  }
+
+  void toggleVibration() {
+    _vibrationEnabled = !_vibrationEnabled;
+    notifyListeners();
+    _saveState();
+  }
+
+  void setLocale(String locale) {
+    _currentLocale = locale;
+    notifyListeners();
+    _saveState();
+  }
+
+  // ---------------------------------------------------------------- reminders
+  Future<void> _applyDailyReminders() async {
+    final ns = NotificationService();
+    if (_morningNotification) {
+      await ns.scheduleDaily(NotificationIds.morning, 'أذكار الصباح 🌅',
+          'حان وقت أذكار الصباح، نوّر يومك بذكر الله', _morningMinutes ~/ 60,
+          _morningMinutes % 60,
+          payload: 'category:morning');
+    } else {
+      await ns.cancel(NotificationIds.morning);
+    }
+    if (_eveningNotification) {
+      await ns.scheduleDaily(NotificationIds.evening, 'أذكار المساء 🌙',
+          'حان وقت أذكار المساء، اختم يومك بذكر الله', _eveningMinutes ~/ 60,
+          _eveningMinutes % 60,
+          payload: 'category:evening');
+    } else {
+      await ns.cancel(NotificationIds.evening);
+    }
+    if (_sleepNotification) {
+      await ns.scheduleDaily(NotificationIds.sleep, 'أذكار النوم 😴',
+          'لا تنسَ أذكار النوم وآية الكرسي', _sleepMinutes ~/ 60,
+          _sleepMinutes % 60,
+          payload: 'category:sleep');
+    } else {
+      await ns.cancel(NotificationIds.sleep);
+    }
+    if (_dailyNotification) {
+      await ns.scheduleDaily(NotificationIds.daily, 'تذكير يومي 📿',
+          'هل قرأت وردك من الأذكار اليوم؟', 12, 0,
+          payload: 'tab:counter');
+    } else {
+      await ns.cancel(NotificationIds.daily);
+    }
+  }
+
+  Future<void> _applySalawat() => NotificationService().scheduleSalawat(
+        enabled: _salawatEnabled,
+        intervalMinutes: _salawatInterval,
+        startHour: _salawatStart,
+        endHour: _salawatEnd,
+        voice: _salawatVoice,
+      );
+
+  Future<void> _applyPrayers() async {
+    final days = PrayerTimesCalculator.forDays(city, 7);
+    await NotificationService().schedulePrayers(
+      days: days.map((d) => d.fivePrayers).toList(),
+      names: PrayerTimesCalculator.fivePrayerNamesAr,
+      atTime: _prayerAtTime,
+      beforeMinutes: _prayerBefore,
+      afterAzkar: _afterPrayerAzkar,
+      cityName: city.nameAr,
+    );
+  }
+
+  /// (Re)plans every notification. Safe to call any time.
+  Future<void> rescheduleAll() async {
+    await NotificationService().refreshExactPermission();
+    await _applyDailyReminders();
+    await _applySalawat();
+    await _applyPrayers();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final t = DateTime.now();
+      await prefs.setString('lastScheduleDay', '${t.year}-${t.month}-${t.day}');
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  // kept for main.dart compatibility
+  Future<void> scheduleDefaultReminders() => rescheduleAll();
+
+  void toggleMorningNotification() {
+    _morningNotification = !_morningNotification;
+    _afterReminderChange();
+  }
+
+  void toggleEveningNotification() {
+    _eveningNotification = !_eveningNotification;
+    _afterReminderChange();
+  }
+
+  void toggleSleepNotification() {
+    _sleepNotification = !_sleepNotification;
+    _afterReminderChange();
+  }
+
+  void toggleDailyNotification() {
+    _dailyNotification = !_dailyNotification;
+    _afterReminderChange();
+  }
+
+  void setReminderTime(String which, int minutes) {
+    switch (which) {
+      case 'morning':
+        _morningMinutes = minutes;
+        _morningNotification = true;
+        break;
+      case 'evening':
+        _eveningMinutes = minutes;
+        _eveningNotification = true;
+        break;
+      case 'sleep':
+        _sleepMinutes = minutes;
+        _sleepNotification = true;
+        break;
+    }
+    _afterReminderChange();
+  }
+
+  void _afterReminderChange() {
+    notifyListeners();
+    _saveState().then((_) => _applyDailyReminders());
+  }
+
+  void setSalawat({
+    bool? enabled,
+    int? interval,
+    int? start,
+    int? end,
+    String? voice,
+  }) {
+    if (enabled != null) _salawatEnabled = enabled;
+    if (interval != null) _salawatInterval = interval;
+    if (start != null) _salawatStart = start;
+    if (end != null) _salawatEnd = end;
+    if (voice != null) _salawatVoice = voice;
+    notifyListeners();
+    _saveState().then((_) => _applySalawat());
+  }
+
+  /// Plays the salawat voice inside the app (preview).
+  Future<void> previewSalawatVoice([String? voice]) async {
+    final v = voice ?? _salawatVoice;
+    if (v == 'silent') return;
+    try {
+      await _previewPlayer.stop();
+      await _previewPlayer.play(AssetSource('sounds/$v.mp3'));
+    } catch (e) {
+      debugPrint('preview failed: $e');
+    }
+  }
+
+  void setPrayerSettings({
+    String? cityKey,
+    bool? atTime,
+    int? before,
+    bool? afterAzkar,
+  }) {
+    if (cityKey != null) _cityKey = cityKey;
+    if (atTime != null) _prayerAtTime = atTime;
+    if (before != null) _prayerBefore = before;
+    if (afterAzkar != null) _afterPrayerAzkar = afterAzkar;
+    notifyListeners();
+    _saveState().then((_) async {
+      await _applyPrayers();
+      _syncWidgetsNow();
+    });
+  }
+
+  Future<void> requestExactAlarms() async {
+    await NotificationService().requestExactPermission();
+    await rescheduleAll();
+  }
+
+  Future<void> showTestNotification() async {
+    if (_vibrationEnabled) Vibration.vibrate(duration: 100);
+    await NotificationService().showInstantNotification(
+      'تجربة الإشعارات ✅',
+      'الإشعارات تعمل بنجاح. التذكيرات المجدولة الآن: ${await NotificationService().pendingCount()}',
+    );
+  }
+
+  Future<void> testSalawatNotification() =>
+      NotificationService().showSalawatNow(_salawatVoice);
+
+  // ---------------------------------------------------------------- widgets
+  void _scheduleWidgetSync() {
+    _widgetDebounce?.cancel();
+    _widgetDebounce =
+        Timer(const Duration(milliseconds: 600), _syncWidgetsNow);
+  }
+
+  /// Writes the data the native widgets read, then asks them to redraw.
+  Future<void> _syncWidgetsNow() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final z = currentZikr;
+      if (z != null) {
+        await prefs.setString('w_zikr_text', z.text);
+        await prefs.setString('w_zikr_target', '${getEffectiveTarget(z)}');
+      }
+
+      final days = PrayerTimesCalculator.forDays(city, 7);
+      await prefs.setString(
+        'w_prayer_json',
+        jsonEncode({
+          'city': city.nameAr,
+          'names': PrayerTimesCalculator.prayerNamesAr,
+          'days': days
+              .map((d) => d.allTimes.map((t) => t.millisecondsSinceEpoch).toList())
+              .toList(),
+        }),
+      );
+
+      final tips = <String>[
+        for (final e in AzkarDatabase.encouragements)
+          '${e['text']}\n${e['source']}',
+      ];
+      await prefs.setString('w_tips_json', jsonEncode(tips));
+      await NativeBridge.updateWidgets();
+    } catch (e) {
+      debugPrint('widget sync failed: $e');
+    }
+  }
+
+  Future<void> syncWidgets() => _syncWidgetsNow();
+}

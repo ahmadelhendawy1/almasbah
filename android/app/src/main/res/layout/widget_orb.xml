@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:gravity="center"
+    android:background="@drawable/widget_bg" android:padding="10dp">
+
+    <TextView android:id="@+id/orb_zikr"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center" android:maxLines="2" android:ellipsize="end"
+        android:textColor="#F5F1E6" android:textSize="14sp" android:textStyle="bold"
+        android:layoutDirection="rtl" android:text="سُبْحَانَ اللَّهِ" />
+
+    <FrameLayout android:layout_width="wrap_content" android:layout_height="0dp"
+        android:layout_weight="1" android:layout_marginTop="6dp" android:layout_marginBottom="4dp">
+
+        <LinearLayout android:id="@+id/orb_button"
+            android:layout_width="96dp" android:layout_height="96dp"
+            android:layout_gravity="center"
+            android:background="@drawable/orb_circle"
+            android:orientation="vertical" android:gravity="center">
+            <TextView android:id="@+id/orb_count"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textColor="#2B1D00" android:textSize="30sp" android:textStyle="bold" android:text="0" />
+            <TextView android:id="@+id/orb_target"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textColor="#5A4310" android:textSize="12sp" android:text="/ 33" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical">
+        <ProgressBar android:id="@+id/orb_progress"
+            style="@android:style/Widget.ProgressBar.Horizontal"
+            android:layout_width="0dp" android:layout_height="6dp" android:layout_weight="1"
+            android:max="33" android:progress="0"
+            android:progressTint="#F2C94C" android:progressBackgroundTint="#33FFFFFF" />
+        <ImageView android:id="@+id/orb_reset"
+            android:layout_width="28dp" android:layout_height="28dp"
+            android:layout_marginStart="8dp" android:padding="4dp"
+            android:src="@drawable/ic_widget_refresh" android:contentDescription="reset" />
+    </LinearLayout>
+</LinearLayout>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_orb_label">مسبحة سريعة</string>
+    <string name="widget_orb_desc">سبّح من الشاشة الرئيسية مباشرة</string>
+    <string name="widget_prayer_label">مواقيت الصلاة</string>
+    <string name="widget_prayer_desc">الصلاة القادمة مع العد التنازلي ومواقيت اليوم</string>
+    <string name="widget_reminder_label">تذكير وآية</string>
+    <string name="widget_reminder_desc">آيات وأحاديث في فضل الذكر</string>
+</resources>
