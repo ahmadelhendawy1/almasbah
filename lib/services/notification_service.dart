@@ -242,20 +242,8 @@ class NotificationService {
     }
   }
 
-  /// Fires a salawat notification right now with the chosen voice (preview).
-  Future<void> showSalawatNow(String voice) async {
-    try {
-      await _plugin.show(
-        NotificationIds.test,
-        'صلِّ على محمد ﷺ',
-        'اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ',
-        _salawatDetails(voice),
-        payload: 'zikr:6',
-      );
-    } catch (e) {
-      debugPrint('salawat preview failed: $e');
-    }
-  }
+  /// Plays the salawat voice right now with the chosen voice (test button).
+  Future<void> showSalawatNow(String voice) => NativeBridge.playSalawat(voice);
 
   // ---------------------------------------------------------------- daily azkar
   Future<void> scheduleDaily(int id, String title, String body, int hour,
@@ -304,8 +292,9 @@ class NotificationService {
     );
   }
 
-  /// Schedules daily-repeating salawat reminders every [intervalMinutes]
-  /// between [startHour] and [endHour] (local time).
+  /// Salawat reminders now run natively: an alarm wakes the app, which plays the
+  /// voice itself (media volume) and shows a quiet notification. Notification-channel
+  /// sounds were muted on many phones, so only the banner appeared.
   Future<void> scheduleSalawat({
     required bool enabled,
     required int intervalMinutes,
@@ -313,37 +302,15 @@ class NotificationService {
     required int endHour,
     required String voice,
   }) async {
+    // remove the old v2.0 notification-sound schedules
     await _cancelRange(NotificationIds.salawatStart, NotificationIds.salawatEnd);
-    if (!enabled) return;
-
-    const bodies = [
-      'اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ',
-      'مَنْ صَلَّى عَلَيَّ صَلَاةً صَلَّى اللَّهُ عَلَيْهِ بِهَا عَشْرًا',
-      'صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ',
-      'اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ وَعَلَى آلِ مُحَمَّدٍ',
-    ];
-
-    final int interval = intervalMinutes.clamp(15, 24 * 60).toInt();
-    final startMin = startHour * 60;
-    var endMin = endHour * 60;
-    if (endMin <= startMin) endMin += 24 * 60; // window crosses midnight
-
-    var id = NotificationIds.salawatStart;
-    var i = 0;
-    for (var m = startMin; m <= endMin && id <= NotificationIds.salawatEnd; m += interval) {
-      final mm = m % (24 * 60);
-      await _schedule(
-        id: id,
-        title: 'صلِّ على محمد ﷺ',
-        body: bodies[i % bodies.length],
-        when: _nextInstanceOfTime(mm ~/ 60, mm % 60),
-        details: _salawatDetails(voice),
-        repeat: DateTimeComponents.time,
-        payload: 'zikr:6',
-      );
-      id++;
-      i++;
-    }
+    await NativeBridge.configureSalawat(
+      enabled: enabled,
+      interval: intervalMinutes,
+      start: startHour,
+      end: endHour,
+      voice: voice,
+    );
   }
 
   // ---------------------------------------------------------------- prayer

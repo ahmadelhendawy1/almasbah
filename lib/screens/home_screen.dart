@@ -320,7 +320,7 @@ class _CounterView extends StatelessWidget {
           child: IslamicQuoteCard(),
         ),
 
-        const SizedBox(height: 16),
+        const SizedBox(height: 10),
 
         // Zikr display (flexible, can shrink if needed)
         const Padding(
@@ -330,21 +330,29 @@ class _CounterView extends StatelessWidget {
 
         const SizedBox(height: 12),
 
-        // Counter orb Area with Reset Icon (fixed at bottom)
+        // Counter orb: scales down to fit the space that is left,
+        // always a complete circle and never under the bottom bar.
         Expanded(
           child: Padding(
-            padding: const EdgeInsets.only(bottom: 20),
+            padding: const EdgeInsets.symmetric(vertical: 4),
             child: Center(
-              child: Stack(
-                alignment: Alignment.center,
-                clipBehavior: Clip.none,
-                children: [
-                  const CounterOrb(),
-                  Positioned(
-                    right: -20,
-                    child: _buildResetButtonIcon(context, appState, themeData),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: SizedBox(
+                  width: 320,
+                  height: 250,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      const CounterOrb(),
+                      Positioned(
+                        right: 0,
+                        bottom: 8,
+                        child: _buildResetButtonIcon(context, appState, themeData),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
@@ -352,9 +360,9 @@ class _CounterView extends StatelessWidget {
 
         // Footer + Space for bottom nav bar
         Padding(
-          padding: const EdgeInsets.only(bottom: 100),
+          padding: const EdgeInsets.only(bottom: 96, top: 2),
           child: Text(
-            'Ai4edutech.com • v2.0',
+            'Ai4edutech.com • v2.1',
             style: TextStyle(
               fontSize: 10,
               fontWeight: FontWeight.w500,

@@ -24,6 +24,21 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     }
                     "pinWidget" -> result.success(pinWidget(call.argument<String>("kind") ?: "orb"))
+                    "configureSalawat" -> {
+                        SalawatScheduler.configure(
+                            applicationContext,
+                            call.argument<Boolean>("enabled") ?: false,
+                            call.argument<Int>("interval") ?: 60,
+                            call.argument<Int>("start") ?: 8,
+                            call.argument<Int>("end") ?: 23,
+                            call.argument<String>("voice") ?: "salawat_1"
+                        )
+                        result.success(true)
+                    }
+                    "playSalawat" -> {
+                        SalawatScheduler.fire(applicationContext, call.argument<String>("voice") ?: "salawat_1")
+                        result.success(true)
+                    }
                     "openBatterySettings" -> {
                         openBatterySettings()
                         result.success(true)

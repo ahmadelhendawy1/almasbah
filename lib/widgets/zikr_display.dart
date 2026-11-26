@@ -33,10 +33,11 @@ class ZikrDisplayCard extends StatelessWidget {
       targetInfo = 'الهدف: $effectiveTarget مرة';
     }
 
+    // Never taller than ~22% of the screen: long azkar scroll inside the card,
+    // so the orb below always keeps its space.
+    final maxH = (MediaQuery.of(context).size.height * 0.22).clamp(110.0, 220.0);
     return ConstrainedBox(
-      constraints: const BoxConstraints(
-        maxHeight: 220,
-      ), // Limit height to prevent overlap
+      constraints: BoxConstraints(maxHeight: maxH),
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.all(12),
@@ -81,23 +82,6 @@ class ZikrDisplayCard extends StatelessWidget {
                 style: TextStyle(fontSize: 12, color: themeData.accentPrimary),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-              ),
-            ],
-
-            // Virtue (fadl) - one line, encourages the user
-            if (zikr.fadl != null && zikr.fadl!.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text(
-                '✨ ${zikr.fadl!}',
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: 'Amiri',
-                  fontSize: 13,
-                  height: 1.4,
-                  color: themeData.accentSecondary,
-                ),
               ),
             ],
 

@@ -38,6 +38,36 @@ class NativeBridge {
     }
   }
 
+  /// Native salawat voice reminder (AlarmManager + MediaPlayer).
+  static Future<void> configureSalawat({
+    required bool enabled,
+    required int interval,
+    required int start,
+    required int end,
+    required String voice,
+  }) async {
+    try {
+      await _channel.invokeMethod('configureSalawat', {
+        'enabled': enabled,
+        'interval': interval,
+        'start': start,
+        'end': end,
+        'voice': voice,
+      });
+    } catch (e) {
+      debugPrint('configureSalawat failed: $e');
+    }
+  }
+
+  /// Plays the salawat voice now and shows the reminder notification.
+  static Future<void> playSalawat(String voice) async {
+    try {
+      await _channel.invokeMethod('playSalawat', {'voice': voice});
+    } catch (e) {
+      debugPrint('playSalawat failed: $e');
+    }
+  }
+
   /// Opens the system screen to exempt the app from battery optimisation.
   static Future<void> openBatterySettings() async {
     try {
