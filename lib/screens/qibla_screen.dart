@@ -21,7 +21,7 @@ class QiblaScreen extends StatefulWidget {
   State<QiblaScreen> createState() => _QiblaScreenState();
 }
 
-class _QiblaScreenState extends State<QiblaScreen> {
+class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
   static const EventChannel _heading = EventChannel('al_masbah/heading');
   StreamSubscription? _sub;
   double? _headingDeg;
@@ -32,8 +32,17 @@ class _QiblaScreenState extends State<QiblaScreen> {
   String? _gpsMessage;
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // came back from the location settings screen -> try GPS again
+    if (state == AppLifecycleState.resumed && _gpsMessage != null && !_locating) {
+      _refreshGps();
+    }
+  }
+
+  @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _listen();
       // Qibla needs the exact position: if the location is a chosen city,
@@ -79,6 +88,7 @@ class _QiblaScreenState extends State<QiblaScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _sub?.cancel();
     super.dispose();
   }
@@ -113,10 +123,12 @@ class _QiblaScreenState extends State<QiblaScreen> {
         title: const Text('🧭 اتجاه القبلة',
             style: TextStyle(fontFamily: 'Amiri', fontWeight: FontWeight.bold)),
       ),
-      body: Directionality(
+      body: SafeArea(
+        top: false,
+        child: Directionality(
         textDirection: TextDirection.rtl,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
           child: Column(
             children: [
               Row(
@@ -142,7 +154,7 @@ class _QiblaScreenState extends State<QiblaScreen> {
               ),
               if (_gpsMessage != null)
                 Text(
-                  '$_gpsMessage — يتم استخدام موقع المدينة المختارة',
+                  '$_gpsMessage\nمؤقتًا: يتم استخدام ${city.nameAr}',
                   textAlign: TextAlign.center,
                   style: const TextStyle(fontSize: 12, color: Colors.orange),
                 ),
@@ -194,11 +206,10 @@ class _QiblaScreenState extends State<QiblaScreen> {
                               : themeData.accentPrimary),
                       Positioned(
                         top: 24,
-                        child: Transform.rotate(
-                          angle: -((_headingDeg ?? 0) * math.pi / 180),
-                          child: CustomPaint(
+                        child: CustomPaint(
                             size: Size(size, size),
                             painter: _DialPainter(
+                              heading: _headingDeg ?? 0,
                               qibla: qibla,
                               ring: themeData.glassBorder,
                               text: themeData.textPrimary,
@@ -208,7 +219,6 @@ class _QiblaScreenState extends State<QiblaScreen> {
                               bg: themeData.glassBg,
                             ),
                           ),
-                        ),
                       ),
                     ],
                   ),
@@ -224,6 +234,12 @@ class _QiblaScreenState extends State<QiblaScreen> {
                   const SizedBox(width: 8),
                   _info(themeData, 'المسافة إلى مكة',
                       '${distance.round()} كم', 'خط مستقيم'),
+                  const SizedBox(width: 8),
+                  _info(
+                      themeData,
+                      'اتجاه الهاتف',
+                      _headingDeg == null ? '--' : '${_headingDeg!.round()}°',
+                      'من الشمال'),
                   const SizedBox(width: 8),
                   _info(
                       themeData,
@@ -279,13 +295,14 @@ class _QiblaScreenState extends State<QiblaScreen> {
           ),
         ),
       ),
+      ),
     );
   }
 
   Widget _info(AppThemeData t, String title, String value, String sub) =>
       Expanded(
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
           decoration: BoxDecoration(
             color: t.glassBg,
             borderRadius: BorderRadius.circular(14),
@@ -294,11 +311,14 @@ class _QiblaScreenState extends State<QiblaScreen> {
           child: Column(
             children: [
               Text(title,
-                  style: TextStyle(fontSize: 11, color: t.textSecondary)),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 10.5, color: t.textSecondary)),
               const SizedBox(height: 4),
               Text(value,
+                  maxLines: 1,
                   style: TextStyle(
-                      fontSize: 16,
+                      fontSize: 15,
                       fontWeight: FontWeight.bold,
                       color: t.textPrimary)),
               Text(sub,
@@ -310,6 +330,7 @@ class _QiblaScreenState extends State<QiblaScreen> {
 }
 
 class _DialPainter extends CustomPainter {
+  final double heading; // where the phone points (deg from true north)
   final double qibla;
   final Color ring;
   final Color text;
@@ -317,6 +338,7 @@ class _DialPainter extends CustomPainter {
   final Color bg;
 
   _DialPainter({
+    required this.heading,
     required this.qibla,
     required this.ring,
     required this.text,
@@ -353,9 +375,11 @@ class _DialPainter extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 3);
 
+    double scr(num bearing) => (bearing - heading - 90) * math.pi / 180;
+
     // ticks
     for (var d = 0; d < 360; d += 5) {
-      final a = (d - 90) * math.pi / 180;
+      final a = scr(d);
       final len = d % 30 == 0 ? 14.0 : 6.0;
       final p1 = c + Offset(math.cos(a), math.sin(a)) * (r - 4);
       final p2 = c + Offset(math.cos(a), math.sin(a)) * (r - 4 - len);
@@ -367,17 +391,25 @@ class _DialPainter extends CustomPainter {
             ..strokeWidth = d % 30 == 0 ? 2 : 1);
     }
 
-    // cardinal points
-    const names = {0: 'ش', 90: 'ق', 180: 'ج', 270: 'غ'};
+    // degree numbers (always upright)
+    for (var d = 30; d < 360; d += 30) {
+      if (d % 90 == 0) continue;
+      final a = scr(d);
+      _label(canvas, '$d', c + Offset(math.cos(a), math.sin(a)) * (r - 30), 11,
+          text.withOpacity(0.6));
+    }
+
+    // cardinal points (always upright)
+    const names = {0: 'شمال', 90: 'شرق', 180: 'جنوب', 270: 'غرب'};
     names.forEach((deg, s) {
-      final a = (deg - 90) * math.pi / 180;
-      _label(canvas, s, c + Offset(math.cos(a), math.sin(a)) * (r - 34), 20,
+      final a = scr(deg);
+      _label(canvas, s, c + Offset(math.cos(a), math.sin(a)) * (r - 34), 15,
           deg == 0 ? Colors.redAccent : text,
           bold: true);
     });
 
     // qibla line + kaaba
-    final qa = (qibla - 90) * math.pi / 180;
+    final qa = scr(qibla);
     final tip = c + Offset(math.cos(qa), math.sin(qa)) * (r - 58);
     canvas.drawLine(
         c,
@@ -393,5 +425,6 @@ class _DialPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_DialPainter old) =>
+      old.heading != heading ||
       old.qibla != qibla || old.accent != accent || old.bg != bg;
 }
