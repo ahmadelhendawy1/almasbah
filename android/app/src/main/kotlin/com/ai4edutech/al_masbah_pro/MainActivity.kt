@@ -8,6 +8,7 @@ import android.os.Build
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import java.util.TimeZone
 
@@ -15,6 +16,8 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, "al_masbah/heading")
+            .setStreamHandler(HeadingStreamHandler(applicationContext))
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "al_masbah/native")
             .setMethodCallHandler { call, result ->
                 when (call.method) {

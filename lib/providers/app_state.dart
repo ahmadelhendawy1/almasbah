@@ -7,6 +7,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:audioplayers/audioplayers.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vibration/vibration.dart';
@@ -50,6 +51,10 @@ class AppState extends ChangeNotifier {
 
   // prayer
   String _cityKey = 'cairo';
+  double? _gpsLat;
+  double? _gpsLng;
+  String _methodOverride = 'auto'; // auto | egypt | makkah | mwl
+  int _timeOffset = 0; // minutes: 0 auto (phone), +60 / -60 manual summer/winter
   bool _prayerAtTime = true;
   int _prayerBefore = 0; // minutes, 0 = off
   bool _afterPrayerAzkar = true;
@@ -90,7 +95,22 @@ class AppState extends ChangeNotifier {
   String get salawatVoice => _salawatVoice;
 
   String get cityKey => _cityKey;
-  City get city => PrayerTimesCalculator.cityByKey(_cityKey);
+  String get methodOverride => _methodOverride;
+  int get timeOffset => _timeOffset;
+  bool get hasGps => _gpsLat != null && _gpsLng != null;
+  double? get gpsLat => _gpsLat;
+  double? get gpsLng => _gpsLng;
+
+  /// Effective location: a listed city or the GPS position, with the chosen
+  /// calculation method and summer/winter adjustment applied.
+  City get city {
+    final City base = (_cityKey == 'gps' && hasGps)
+        ? City('gps', 'موقعي الحالي (GPS)', _gpsLat!, _gpsLng!,
+            PrayerTimesCalculator.methodForCoords(_gpsLat!, _gpsLng!))
+        : PrayerTimesCalculator.cityByKey(_cityKey);
+    final method = _methodOverride == 'auto' ? base.method : _methodOverride;
+    return City(base.key, base.nameAr, base.lat, base.lng, method, _timeOffset);
+  }
   bool get prayerAtTime => _prayerAtTime;
   int get prayerBefore => _prayerBefore;
   bool get afterPrayerAzkar => _afterPrayerAzkar;
@@ -230,6 +250,10 @@ class AppState extends ChangeNotifier {
       _salawatVoice = prefs.getString('salawatVoice') ?? 'salawat_1';
 
       _cityKey = prefs.getString('cityKey') ?? 'cairo';
+      _gpsLat = prefs.getDouble('gpsLat');
+      _gpsLng = prefs.getDouble('gpsLng');
+      _methodOverride = prefs.getString('methodOverride') ?? 'auto';
+      _timeOffset = prefs.getInt('timeOffset') ?? 0;
       _prayerAtTime = prefs.getBool('prayerAtTime') ?? true;
       _prayerBefore = prefs.getInt('prayerBefore') ?? 0;
       _afterPrayerAzkar = prefs.getBool('afterPrayerAzkar') ?? true;
@@ -294,6 +318,10 @@ class AppState extends ChangeNotifier {
       await prefs.setString('salawatVoice', _salawatVoice);
 
       await prefs.setString('cityKey', _cityKey);
+      if (_gpsLat != null) await prefs.setDouble('gpsLat', _gpsLat!);
+      if (_gpsLng != null) await prefs.setDouble('gpsLng', _gpsLng!);
+      await prefs.setString('methodOverride', _methodOverride);
+      await prefs.setInt('timeOffset', _timeOffset);
       await prefs.setBool('prayerAtTime', _prayerAtTime);
       await prefs.setInt('prayerBefore', _prayerBefore);
       await prefs.setBool('afterPrayerAzkar', _afterPrayerAzkar);
@@ -625,8 +653,12 @@ class AppState extends ChangeNotifier {
     bool? atTime,
     int? before,
     bool? afterAzkar,
+    String? method,
+    int? timeOffset,
   }) {
     if (cityKey != null) _cityKey = cityKey;
+    if (method != null) _methodOverride = method;
+    if (timeOffset != null) _timeOffset = timeOffset;
     if (atTime != null) _prayerAtTime = atTime;
     if (before != null) _prayerBefore = before;
     if (afterAzkar != null) _afterPrayerAzkar = afterAzkar;
@@ -635,6 +667,45 @@ class AppState extends ChangeNotifier {
       await _applyPrayers();
       _syncWidgetsNow();
     });
+  }
+
+  /// Detects the location by GPS. Returns null on success or an Arabic error message.
+  Future<String?> useGpsLocation() async {
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        await Geolocator.openLocationSettings();
+        return 'شغّل خدمة الموقع (GPS) ثم حاول مرة أخرى';
+      }
+      var perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) {
+        perm = await Geolocator.requestPermission();
+      }
+      if (perm == LocationPermission.deniedForever) {
+        await Geolocator.openAppSettings();
+        return 'اسمح للتطبيق بالوصول للموقع من الإعدادات';
+      }
+      if (perm == LocationPermission.denied) {
+        return 'لم يتم السماح بالوصول للموقع';
+      }
+      Position? pos;
+      try {
+        pos = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.medium,
+            timeLimit: Duration(seconds: 25),
+          ),
+        );
+      } catch (_) {
+        pos = await Geolocator.getLastKnownPosition();
+      }
+      if (pos == null) return 'تعذّر تحديد الموقع، حاول في مكان مفتوح';
+      _gpsLat = pos.latitude;
+      _gpsLng = pos.longitude;
+      setPrayerSettings(cityKey: 'gps');
+      return null;
+    } catch (e) {
+      return 'تعذّر تحديد الموقع';
+    }
   }
 
   Future<void> requestExactAlarms() async {

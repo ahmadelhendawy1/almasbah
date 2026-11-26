@@ -39,6 +39,17 @@ class AppLocalizations {
   static const Map<String, Map<String, String>> _localizedStrings = {
     // Arabic (Default)
     'ar': {
+      // v2.2
+      'qibla': 'القبلة',
+      'searchCity': 'ابحث عن مدينتك أو دولتك...',
+      'cityNotFound': 'لم نجد المدينة — استخدم تحديد الموقع بالـ GPS بالأعلى',
+      'detectLocation': 'تحديد موقعي (GPS)',
+      'timeSettings': 'ضبط المواقيت',
+      'summerWinter': 'التوقيت الصيفي / الشتوي',
+      'autoFromPhone': 'تلقائي (حسب ساعة الهاتف)',
+      'plusHour': 'تقديم ساعة (+1)',
+      'minusHour': 'تأخير ساعة (-1)',
+      'autoByLocation': 'تلقائي حسب الموقع',
       // v2.0
       'afterPrayerAzkarReminder': 'تذكير بأذكار بعد الصلاة',
       'alertAtPrayer': 'تنبيه عند دخول وقت الصلاة',
@@ -166,6 +177,17 @@ class AppLocalizations {
 
     // English
     'en': {
+      // v2.2
+      'qibla': 'Qibla',
+      'searchCity': 'Search your city or country...',
+      'cityNotFound': 'City not found — use GPS detection above',
+      'detectLocation': 'Detect my location (GPS)',
+      'timeSettings': 'Time settings',
+      'summerWinter': 'Summer / winter time',
+      'autoFromPhone': 'Auto (phone clock)',
+      'plusHour': '+1 hour',
+      'minusHour': '-1 hour',
+      'autoByLocation': 'Auto by location',
       // v2.0
       'afterPrayerAzkarReminder': 'After-prayer azkar reminder',
       'alertAtPrayer': 'Alert at prayer time',

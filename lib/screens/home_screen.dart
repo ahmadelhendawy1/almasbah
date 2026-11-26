@@ -362,7 +362,7 @@ class _CounterView extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.only(bottom: 96, top: 2),
           child: Text(
-            'Ai4edutech.com • v2.1',
+            'Ai4edutech.com • v2.2',
             style: TextStyle(
               fontSize: 10,
               fontWeight: FontWeight.w500,

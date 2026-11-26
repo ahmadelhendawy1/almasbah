@@ -46,12 +46,33 @@ class _IslamicQuoteCardState extends State<IslamicQuoteCard> {
   Widget build(BuildContext context) {
     final appState = context.watch<AppState>();
     final themeData = AppThemes.getThemeData(appState.currentTheme);
-    final quote = _quotes[_currentIndex];
+    // Rule: if the current zikr has its own virtue hadith, always show THAT one.
+    // Only azkar without a specific virtue get the rotating general reminders.
+    final zikr = appState.currentZikr;
+    final hasOwn = zikr != null && zikr.fadl != null && zikr.fadl!.isNotEmpty;
+    final Map<String, String> quote = hasOwn
+        ? {'text': zikr.fadl!, 'source': zikr.source ?? ''}
+        : _quotes[_currentIndex];
+    final cardKey = hasOwn ? 'z${zikr.id}' : 'q$_currentIndex';
 
-    return AnimatedSwitcher(
+    return GestureDetector(
+      onTap: () => showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          content: SingleChildScrollView(
+            child: Text(
+              '${quote['text']}\n\n${quote['source']}',
+              textAlign: TextAlign.center,
+              textDirection: TextDirection.rtl,
+              style: const TextStyle(fontFamily: 'Amiri', fontSize: 17, height: 1.7),
+            ),
+          ),
+        ),
+      ),
+      child: AnimatedSwitcher(
       duration: const Duration(milliseconds: 500),
       child: Container(
-        key: ValueKey(_currentIndex),
+        key: ValueKey(cardKey),
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
@@ -62,6 +83,18 @@ class _IslamicQuoteCardState extends State<IslamicQuoteCard> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (hasOwn)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 2),
+                child: Text(
+                  '✨ فضل هذا الذكر',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.bold,
+                    color: themeData.accentSecondary,
+                  ),
+                ),
+              ),
             Text(
               quote['text']!,
               textAlign: TextAlign.center,
@@ -76,6 +109,7 @@ class _IslamicQuoteCardState extends State<IslamicQuoteCard> {
               ),
             ),
             const SizedBox(height: 2),
+            if (quote['source']!.isNotEmpty)
             Text(
               quote['source']!,
               style: TextStyle(
@@ -86,6 +120,7 @@ class _IslamicQuoteCardState extends State<IslamicQuoteCard> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

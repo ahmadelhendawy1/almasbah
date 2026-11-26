@@ -12,6 +12,7 @@ import 'package:provider/provider.dart';
 import '../providers/app_state.dart';
 import '../services/native_bridge.dart';
 import '../services/prayer_times.dart';
+import 'qibla_screen.dart';
 import '../theme/app_themes.dart';
 import '../l10n/app_localizations.dart';
 
@@ -139,6 +140,30 @@ class _PrayerScreenState extends State<PrayerScreen> {
               ],
             ),
           ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _HeroButton(
+                  icon: '🧭',
+                  label: l10n.get('qibla'),
+                  themeData: themeData,
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const QiblaScreen()),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _HeroButton(
+                  icon: '📍',
+                  label: l10n.get('detectLocation'),
+                  themeData: themeData,
+                  onTap: () => _detectGps(context, appState),
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 14),
 
           // ---------- six times
@@ -202,6 +227,35 @@ class _PrayerScreenState extends State<PrayerScreen> {
           Text(
             '${l10n.get('calcMethod')}: ${PrayerTimesCalculator.methods[city.method]!.nameAr}',
             style: TextStyle(fontSize: 11, color: themeData.textSecondary),
+          ),
+          const SizedBox(height: 16),
+
+          // ---------- time settings
+          _Section(title: l10n.get('timeSettings'), icon: '🕰️', themeData: themeData),
+          const SizedBox(height: 8),
+          _DropRow<int>(
+            icon: '☀️',
+            title: l10n.get('summerWinter'),
+            value: appState.timeOffset,
+            items: {
+              0: l10n.get('autoFromPhone'),
+              60: l10n.get('plusHour'),
+              -60: l10n.get('minusHour'),
+            },
+            themeData: themeData,
+            onChanged: (v) => appState.setPrayerSettings(timeOffset: v ?? 0),
+          ),
+          const SizedBox(height: 8),
+          _DropRow<String>(
+            icon: '🧮',
+            title: l10n.get('calcMethod'),
+            value: appState.methodOverride,
+            items: {
+              'auto': l10n.get('autoByLocation'),
+              for (final m in PrayerTimesCalculator.methods.values) m.key: m.nameAr,
+            },
+            themeData: themeData,
+            onChanged: (v) => appState.setPrayerSettings(method: v ?? 'auto'),
           ),
           const SizedBox(height: 16),
 
@@ -276,6 +330,16 @@ class _PrayerScreenState extends State<PrayerScreen> {
     );
   }
 
+  Future<void> _detectGps(BuildContext context, AppState appState) async {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(
+        const SnackBar(content: Text('📍 جارِ تحديد موقعك...'), duration: Duration(seconds: 3)));
+    final err = await appState.useGpsLocation();
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(SnackBar(
+        content: Text(err ?? '✅ تم تحديد موقعك وتحديث المواقيت والقبلة')));
+  }
+
   void _pickCity(BuildContext context, AppState appState,
       AppThemeData themeData, AppLocalizations l10n) {
     showModalBottomSheet(
@@ -285,9 +349,15 @@ class _PrayerScreenState extends State<PrayerScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) => DraggableScrollableSheet(
+      builder: (ctx) {
+        String query = '';
+        return StatefulBuilder(builder: (ctx, setSheet) {
+        final results = PrayerTimesCalculator.search(query);
+        return Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+        child: DraggableScrollableSheet(
         expand: false,
-        initialChildSize: 0.7,
+        initialChildSize: 0.85,
         builder: (ctx, scroll) => Column(
           children: [
             const SizedBox(height: 10),
@@ -311,10 +381,58 @@ class _PrayerScreenState extends State<PrayerScreen> {
                 ),
               ),
             ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: TextField(
+                autofocus: false,
+                onChanged: (v) => setSheet(() => query = v),
+                style: TextStyle(color: themeData.textPrimary),
+                decoration: InputDecoration(
+                  isDense: true,
+                  filled: true,
+                  fillColor: themeData.glassBg,
+                  prefixIcon: Icon(Icons.search_rounded,
+                      color: themeData.textSecondary),
+                  hintText: l10n.get('searchCity'),
+                  hintStyle: TextStyle(color: themeData.textSecondary),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14)),
+                ),
+              ),
+            ),
             Expanded(
               child: ListView(
                 controller: scroll,
-                children: PrayerTimesCalculator.cities.map((c) {
+                children: [
+                  ListTile(
+                    leading: Icon(Icons.my_location_rounded,
+                        color: themeData.accentPrimary),
+                    title: Text(l10n.get('detectLocation'),
+                        style: TextStyle(
+                            color: themeData.textPrimary,
+                            fontWeight: FontWeight.bold)),
+                    subtitle: appState.hasGps
+                        ? Text(
+                            '${appState.gpsLat!.toStringAsFixed(3)}, ${appState.gpsLng!.toStringAsFixed(3)}',
+                            style: TextStyle(color: themeData.textSecondary))
+                        : null,
+                    trailing: appState.cityKey == 'gps'
+                        ? Icon(Icons.check_circle, color: themeData.successColor)
+                        : null,
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _detectGps(context, appState);
+                    },
+                  ),
+                  const Divider(),
+                  if (results.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(l10n.get('cityNotFound'),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: themeData.textSecondary)),
+                    ),
+                  ...results.map((c) {
                   final active = c.key == appState.cityKey;
                   return ListTile(
                     leading: Icon(
@@ -330,12 +448,16 @@ class _PrayerScreenState extends State<PrayerScreen> {
                       Navigator.pop(ctx);
                     },
                   );
-                }).toList(),
+                  }),
+                ],
               ),
             ),
           ],
         ),
       ),
+      );
+      });
+      },
     );
   }
 }
@@ -490,6 +612,105 @@ class _WarningCard extends StatelessWidget {
                       TextStyle(fontSize: 12.5, color: themeData.textPrimary)),
             ),
             TextButton(onPressed: onTap, child: Text(action)),
+          ],
+        ),
+      );
+}
+
+class _HeroButton extends StatelessWidget {
+  final String icon;
+  final String label;
+  final VoidCallback onTap;
+  final AppThemeData themeData;
+
+  const _HeroButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    required this.themeData,
+  });
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: themeData.glassBg,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: themeData.glassBorder),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(icon, style: const TextStyle(fontSize: 20)),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(label,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                          color: themeData.textPrimary)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+}
+
+class _DropRow<T> extends StatelessWidget {
+  final String icon;
+  final String title;
+  final T value;
+  final Map<T, String> items;
+  final ValueChanged<T?> onChanged;
+  final AppThemeData themeData;
+
+  const _DropRow({
+    required this.icon,
+    required this.title,
+    required this.value,
+    required this.items,
+    required this.onChanged,
+    required this.themeData,
+  });
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+        decoration: BoxDecoration(
+          color: themeData.glassBg,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: themeData.glassBorder),
+        ),
+        child: Row(
+          children: [
+            Text(icon, style: const TextStyle(fontSize: 20)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(title,
+                  style: TextStyle(fontSize: 14, color: themeData.textPrimary)),
+            ),
+            Flexible(
+              child: DropdownButton<T>(
+                value: items.containsKey(value) ? value : items.keys.first,
+                isExpanded: true,
+                underline: const SizedBox(),
+                dropdownColor: themeData.bgPrimary,
+                style: TextStyle(color: themeData.textPrimary, fontSize: 13),
+                items: items.entries
+                    .map((e) => DropdownMenuItem<T>(
+                        value: e.key,
+                        child: Text(e.value, overflow: TextOverflow.ellipsis)))
+                    .toList(),
+                onChanged: onChanged,
+              ),
+            ),
           ],
         ),
       );
