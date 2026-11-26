@@ -19,8 +19,21 @@ jobs:
           flutter-version: '3.38.8'
           channel: stable
           cache: true
-      - name: Use debug signing in CI (re-signed with the real key on the PC)
-        run: sed -i 's/signingConfig signingConfigs.release/signingConfig signingConfigs.debug/' android/app/build.gradle
+      - name: Release key from repo secrets (falls back to debug key)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > android/app/upload-keystore.jks
+            printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=upload-keystore.jks\n' "$STORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS" > android/key.properties
+            echo "SIGNED=release" >> $GITHUB_ENV
+          else
+            sed -i 's/signingConfig signingConfigs.release/signingConfig signingConfigs.debug/' android/app/build.gradle
+            echo "SIGNED=debugkey" >> $GITHUB_ENV
+          fi
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings lib
         continue-on-error: true
@@ -30,5 +43,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="build-${{ github.run_number }}"
-          cp build/app/outputs/flutter-apk/app-release.apk al_masbah_pro_v2.0_unsigned-debugkey.apk
-          gh release create "$TAG" al_masbah_pro_v2.0_unsigned-debugkey.apk --title "$TAG" --notes "CI build ${{ github.sha }}"
+          if [ "$SIGNED" = release ]; then OUT=al_masbah_pro_v2.0.apk; else OUT=al_masbah_pro_v2.0_debugsigned.apk; fi
+          cp build/app/outputs/flutter-apk/app-release.apk "$OUT"
+          gh release create "$TAG" "$OUT" --title "مسبحتي v2.0 ($TAG)" --notes "Signed: $SIGNED - commit ${{ github.sha }}"
