@@ -45,6 +45,7 @@ class NativeBridge {
     required int start,
     required int end,
     required String voice,
+    bool respectSilent = false,
   }) async {
     try {
       await _channel.invokeMethod('configureSalawat', {
@@ -53,6 +54,7 @@ class NativeBridge {
         'start': start,
         'end': end,
         'voice': voice,
+        'respectSilent': respectSilent,
       });
     } catch (e) {
       debugPrint('configureSalawat failed: $e');
@@ -65,6 +67,94 @@ class NativeBridge {
       await _channel.invokeMethod('playSalawat', {'voice': voice});
     } catch (e) {
       debugPrint('playSalawat failed: $e');
+    }
+  }
+
+  static Future<String> salawatStatus() async {
+    try {
+      return await _channel.invokeMethod<String>('salawatStatus') ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  // ---------------- adhan
+  static Future<void> configureAdhan({
+    required bool enabled,
+    required List<bool> perPrayer,
+    required String path,
+    required String fajrPath,
+    required bool volumeStop,
+    required bool flipStop,
+  }) async {
+    try {
+      await _channel.invokeMethod('configureAdhan', {
+        'enabled': enabled,
+        'perPrayer': perPrayer,
+        'path': path,
+        'fajrPath': fajrPath,
+        'volumeStop': volumeStop,
+        'flipStop': flipStop,
+      });
+    } catch (e) {
+      debugPrint('configureAdhan failed: $e');
+    }
+  }
+
+  static Future<void> rescheduleAdhan() async {
+    try {
+      await _channel.invokeMethod('rescheduleAdhan');
+    } catch (_) {}
+  }
+
+  static Future<bool> previewAdhan(String path) async {
+    try {
+      return await _channel.invokeMethod<bool>('previewAdhan', {'path': path}) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> stopAudio() async {
+    try {
+      await _channel.invokeMethod('stopAudio');
+    } catch (_) {}
+  }
+
+  static Future<String> filesDir() async {
+    return await _channel.invokeMethod<String>('filesDir') ?? '';
+  }
+
+  // ---------------- hijri (Umm al-Qura, Android ICU)
+  /// [year, month, day]
+  static Future<List<int>?> hijriOf(DateTime date, int adjust) async {
+    try {
+      final r = await _channel.invokeMethod<List<dynamic>>('hijriFromGregorian', {
+        'millis': DateTime(date.year, date.month, date.day, 12).millisecondsSinceEpoch,
+        'adjust': adjust,
+      });
+      return r?.map((e) => (e as num).toInt()).toList();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// {length, start(DateTime of day 1)}
+  static Future<Map<String, dynamic>?> hijriMonth(int year, int month, int adjust) async {
+    try {
+      final r = await _channel.invokeMethod<Map<dynamic, dynamic>>('hijriMonth', {
+        'year': year,
+        'month': month,
+        'adjust': adjust,
+      });
+      if (r == null) return null;
+      final start = DateTime.fromMillisecondsSinceEpoch((r['start'] as num).toInt());
+      return {
+        'length': (r['length'] as num).toInt(),
+        'start': DateTime(start.year, start.month, start.day),
+      };
+    } catch (_) {
+      return null;
     }
   }
 

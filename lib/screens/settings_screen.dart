@@ -328,6 +328,25 @@ class SettingsScreen extends StatelessWidget {
               ],
             ),
           ),
+          _SettingToggle(
+            icon: '🔕',
+            title: 'احترام الوضع الصامت (لا صوت لو الهاتف صامت)',
+            value: appState.salawatRespectSilent,
+            onChanged: (v) => appState.setSalawat(respectSilent: v),
+            themeData: themeData,
+          ),
+          const SizedBox(height: 6),
+          FutureBuilder<String>(
+            future: NativeBridge.salawatStatus(),
+            builder: (ctx, snap) => (snap.data ?? '').isEmpty
+                ? const SizedBox()
+                : Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text('آخر تذكير: ${snap.data}',
+                        style: TextStyle(
+                            fontSize: 12, color: themeData.textSecondary)),
+                  ),
+          ),
           OutlinedButton.icon(
             onPressed: appState.testSalawatNotification,
             icon: const Text('🤍'),
@@ -618,7 +637,7 @@ class SettingsScreen extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            '${l10n.get("version")} 2.3.0',
+            '${l10n.get("version")} 2.4.0',
             style: TextStyle(fontSize: 12, color: themeData.textSecondary),
           ),
           const SizedBox(height: 8),

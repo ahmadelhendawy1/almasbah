@@ -13,6 +13,10 @@ import '../providers/app_state.dart';
 import '../services/native_bridge.dart';
 import '../services/prayer_times.dart';
 import 'qibla_screen.dart';
+import 'adhan_picker.dart';
+import 'hijri_calendar_screen.dart';
+import 'ramadan_screen.dart';
+import '../services/adhan_service.dart';
 import '../theme/app_themes.dart';
 import '../l10n/app_localizations.dart';
 
@@ -111,7 +115,19 @@ class _PrayerScreenState extends State<PrayerScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 8),
+                FutureBuilder<List<int>?>(
+                  future: NativeBridge.hijriOf(DateTime.now(), appState.hijriAdjust),
+                  builder: (ctx, snap) => snap.data == null
+                      ? const SizedBox(height: 4)
+                      : Text(
+                          hijriLabel(snap.data!),
+                          style: TextStyle(
+                              fontFamily: 'Amiri',
+                              color: Colors.white.withOpacity(0.92),
+                              fontSize: 14),
+                        ),
+                ),
+                const SizedBox(height: 6),
                 Text(
                   '${l10n.get('nextPrayer')}: ${PrayerTimesCalculator.fivePrayerNamesAr[next.key]}',
                   style: const TextStyle(
@@ -160,6 +176,30 @@ class _PrayerScreenState extends State<PrayerScreen> {
                   label: l10n.get('detectLocation'),
                   themeData: themeData,
                   onTap: () => _detectGps(context, appState),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: _HeroButton(
+                  icon: '📅',
+                  label: 'التقويم الهجري',
+                  themeData: themeData,
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const HijriCalendarScreen())),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _HeroButton(
+                  icon: '🌙',
+                  label: 'إمساكية رمضان',
+                  themeData: themeData,
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const RamadanScreen())),
                 ),
               ),
             ],
@@ -257,6 +297,12 @@ class _PrayerScreenState extends State<PrayerScreen> {
             themeData: themeData,
             onChanged: (v) => appState.setPrayerSettings(method: v ?? 'auto'),
           ),
+          const SizedBox(height: 16),
+
+          // ---------- adhan
+          _Section(title: 'الأذان', icon: '📢', themeData: themeData),
+          const SizedBox(height: 8),
+          _AdhanSection(themeData: themeData),
           const SizedBox(height: 16),
 
           // ---------- reminders
@@ -714,4 +760,159 @@ class _DropRow<T> extends StatelessWidget {
           ],
         ),
       );
+}
+
+class _AdhanSection extends StatelessWidget {
+  final AppThemeData themeData;
+  const _AdhanSection({required this.themeData});
+
+  @override
+  Widget build(BuildContext context) {
+    final appState = context.watch<AppState>();
+    final t = themeData;
+    final names = PrayerTimesCalculator.fivePrayerNamesAr;
+
+    Future<void> pick(bool fajr) async {
+      final chosen = await showAdhanPicker(
+        context,
+        themeData: t,
+        currentId: fajr ? appState.fajrAdhanId : appState.adhanId,
+        fajr: fajr,
+      );
+      if (chosen == null) return;
+      if (fajr) {
+        appState.setAdhan(fajrId: chosen);
+      } else {
+        appState.setAdhan(id: chosen, enabled: true);
+      }
+    }
+
+    Widget box(Widget child) => Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+          margin: const EdgeInsets.only(bottom: 8),
+          decoration: BoxDecoration(
+            color: t.glassBg,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: t.glassBorder),
+          ),
+          child: child,
+        );
+
+    return Column(
+      children: [
+        box(Row(
+          children: [
+            const Text('🕌', style: TextStyle(fontSize: 20)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text('تشغيل الأذان عند دخول الوقت',
+                  style: TextStyle(fontSize: 15, color: t.textPrimary)),
+            ),
+            Switch(
+              value: appState.adhanEnabled,
+              activeColor: t.accentPrimary,
+              onChanged: (v) async {
+                if (v && !await AdhanService.isAvailable(appState.adhanId)) {
+                  await pick(false);
+                } else {
+                  appState.setAdhan(enabled: v);
+                }
+              },
+            ),
+          ],
+        )),
+        if (appState.adhanEnabled) ...[
+          box(ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Text('🎙️', style: TextStyle(fontSize: 20)),
+            title: Text('صوت الأذان', style: TextStyle(color: t.textPrimary)),
+            subtitle: Text(AdhanService.nameOf(appState.adhanId),
+                style: TextStyle(color: t.accentPrimary, fontFamily: 'Amiri')),
+            trailing: const Icon(Icons.chevron_left_rounded),
+            onTap: () => pick(false),
+          )),
+          box(ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Text('🌄', style: TextStyle(fontSize: 20)),
+            title: Text('أذان الفجر', style: TextStyle(color: t.textPrimary)),
+            subtitle: Text(
+                appState.fajrAdhanId == 'same'
+                    ? 'نفس الصوت'
+                    : AdhanService.nameOf(appState.fajrAdhanId),
+                style: TextStyle(color: t.accentPrimary, fontFamily: 'Amiri')),
+            trailing: const Icon(Icons.chevron_left_rounded),
+            onTap: () => pick(true),
+          )),
+          box(Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              alignment: WrapAlignment.center,
+              children: [
+                for (var i = 0; i < 5; i++)
+                  FilterChip(
+                    label: Text(names[i]),
+                    selected: appState.adhanPrayers[i],
+                    onSelected: (_) => appState.setAdhan(togglePrayer: i),
+                  ),
+              ],
+            ),
+          )),
+          box(Row(
+            children: [
+              const Text('🔉', style: TextStyle(fontSize: 18)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text('إيقاف الأذان بزر الصوت',
+                    style: TextStyle(fontSize: 14, color: t.textPrimary)),
+              ),
+              Switch(
+                value: appState.adhanVolumeStop,
+                activeColor: t.accentPrimary,
+                onChanged: (v) => appState.setAdhan(volumeStop: v),
+              ),
+            ],
+          )),
+          box(Row(
+            children: [
+              const Text('📱', style: TextStyle(fontSize: 18)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text('إيقاف الأذان بقلب الهاتف على وجهه',
+                    style: TextStyle(fontSize: 14, color: t.textPrimary)),
+              ),
+              Switch(
+                value: appState.adhanFlipStop,
+                activeColor: t.accentPrimary,
+                onChanged: (v) => appState.setAdhan(flipStop: v),
+              ),
+            ],
+          )),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () async {
+                    final path = await AdhanService.pathOf(appState.adhanId);
+                    await NativeBridge.previewAdhan(path);
+                  },
+                  icon: const Icon(Icons.play_arrow_rounded),
+                  label: const Text('تجربة الأذان'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: NativeBridge.stopAudio,
+                  icon: const Icon(Icons.stop_rounded),
+                  label: const Text('إيقاف'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
 }

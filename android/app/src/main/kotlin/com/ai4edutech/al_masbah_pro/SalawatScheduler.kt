@@ -37,8 +37,10 @@ object SalawatScheduler {
 
     private fun prefs(ctx: Context) = WidgetUtils.widgetState(ctx)
 
-    fun configure(ctx: Context, enabled: Boolean, interval: Int, start: Int, end: Int, voice: String) {
+    fun configure(ctx: Context, enabled: Boolean, interval: Int, start: Int, end: Int, voice: String,
+                  respectSilent: Boolean = false) {
         prefs(ctx).edit()
+            .putBoolean("salawat_respect_silent", respectSilent)
             .putBoolean("salawat_enabled", enabled)
             .putInt("salawat_interval", interval.coerceIn(15, 1440))
             .putInt("salawat_start", start.coerceIn(0, 23))
@@ -114,9 +116,18 @@ object SalawatScheduler {
         val voice = voiceOverride ?: prefs(ctx).getString("salawat_voice", "salawat_1") ?: "salawat_1"
         showNotification(ctx)
         val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        val phoneSilent = am.ringerMode == AudioManager.RINGER_MODE_SILENT
-        if (voice == "silent" || (phoneSilent && voiceOverride == null)) {
+        // v2.4: plays even when the phone is on silent/vibrate (media volume),
+        // unless the user chose "respect silent mode".
+        val phoneSilent = am.ringerMode != AudioManager.RINGER_MODE_NORMAL
+        val respect = prefs(ctx).getBoolean("salawat_respect_silent", false)
+        if (voice == "silent" || (phoneSilent && respect && voiceOverride == null)) {
+            log(ctx, if (voice == "silent") "إشعار بدون صوت (اختيارك)" else "لم يُشغَّل الصوت: الهاتف صامت")
             onDone(); return
+        }
+        if (am.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) {
+            log(ctx, "تم التشغيل لكن صوت الوسائط على صفر")
+        } else {
+            log(ctx, "تم تشغيل الصوت")
         }
         val handler = Handler(Looper.getMainLooper())
         var finished = false
@@ -143,6 +154,32 @@ object SalawatScheduler {
         } catch (e: Exception) {
             finish(null)
         }
+    }
+
+    private fun log(ctx: Context, what: String) {
+        val f = java.text.SimpleDateFormat("hh:mm a", java.util.Locale("ar"))
+        prefs(ctx).edit().putString("salawat_last", "${f.format(java.util.Date())} — $what").apply()
+    }
+
+    fun lastStatus(ctx: Context): String = prefs(ctx).getString("salawat_last", "") ?: ""
+
+    /** Plain alert used when an adhan cannot be played. */
+    fun simpleAlert(ctx: Context, title: String, text: String) {
+        try {
+            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val id = "prayer_alert_native"
+            val b: Notification.Builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (nm.getNotificationChannel(id) == null) {
+                    nm.createNotificationChannel(NotificationChannel(id, "تنبيه الصلاة", NotificationManager.IMPORTANCE_HIGH))
+                }
+                Notification.Builder(ctx, id)
+            } else {
+                @Suppress("DEPRECATION") Notification.Builder(ctx)
+            }
+            b.setSmallIcon(R.drawable.ic_stat_tasbih).setContentTitle(title).setContentText(text).setAutoCancel(true)
+            WidgetUtils.launchAppIntent(ctx, 902)?.let { b.setContentIntent(it) }
+            nm.notify(7002, b.build())
+        } catch (_: Exception) {}
     }
 
     private fun showNotification(ctx: Context) {

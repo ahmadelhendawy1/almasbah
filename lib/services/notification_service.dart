@@ -301,6 +301,7 @@ class NotificationService {
     required int startHour,
     required int endHour,
     required String voice,
+    bool respectSilent = false,
   }) async {
     // remove the old v2.0 notification-sound schedules
     await _cancelRange(NotificationIds.salawatStart, NotificationIds.salawatEnd);
@@ -310,6 +311,7 @@ class NotificationService {
       start: startHour,
       end: endHour,
       voice: voice,
+      respectSilent: respectSilent,
     );
   }
 

@@ -34,10 +34,56 @@ class MainActivity : FlutterActivity() {
                             call.argument<Int>("interval") ?: 60,
                             call.argument<Int>("start") ?: 8,
                             call.argument<Int>("end") ?: 23,
-                            call.argument<String>("voice") ?: "salawat_1"
+                            call.argument<String>("voice") ?: "salawat_1",
+                            call.argument<Boolean>("respectSilent") ?: false
                         )
                         result.success(true)
                     }
+                    "salawatStatus" -> result.success(SalawatScheduler.lastStatus(applicationContext))
+                    "configureAdhan" -> {
+                        AdhanScheduler.configure(
+                            applicationContext,
+                            call.argument<Boolean>("enabled") ?: false,
+                            call.argument<List<Boolean>>("perPrayer") ?: listOf(true, true, true, true, true),
+                            call.argument<String>("path") ?: "",
+                            call.argument<String>("fajrPath") ?: "",
+                            call.argument<Boolean>("volumeStop") ?: true,
+                            call.argument<Boolean>("flipStop") ?: true
+                        )
+                        result.success(true)
+                    }
+                    "rescheduleAdhan" -> {
+                        AdhanScheduler.schedule(applicationContext)
+                        result.success(true)
+                    }
+                    "previewAdhan" -> {
+                        val path = call.argument<String>("path") ?: ""
+                        result.success(
+                            path.isNotEmpty() && AudioPlayService.start(
+                                applicationContext, path, "تجربة الأذان",
+                                "اضغط زر الصوت أو اقلب الهاتف للإيقاف", "adhan"
+                            )
+                        )
+                    }
+                    "stopAudio" -> {
+                        AudioPlayService.stop(applicationContext)
+                        result.success(true)
+                    }
+                    "filesDir" -> result.success(applicationContext.filesDir.absolutePath)
+                    "hijriToday" -> result.success(HijriUtil.fromGregorian(System.currentTimeMillis(), call.argument<Int>("adjust") ?: 0))
+                    "hijriFromGregorian" -> result.success(
+                        HijriUtil.fromGregorian(
+                            (call.argument<Number>("millis") ?: System.currentTimeMillis()).toLong(),
+                            call.argument<Int>("adjust") ?: 0
+                        )
+                    )
+                    "hijriMonth" -> result.success(
+                        HijriUtil.month(
+                            call.argument<Int>("year") ?: 1448,
+                            call.argument<Int>("month") ?: 1,
+                            call.argument<Int>("adjust") ?: 0
+                        )
+                    )
                     "playSalawat" -> {
                         SalawatScheduler.fire(applicationContext, call.argument<String>("voice") ?: "salawat_1")
                         result.success(true)

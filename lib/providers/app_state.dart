@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vibration/vibration.dart';
 
 import '../data/azkar_data.dart';
+import '../services/adhan_service.dart';
 import '../services/native_bridge.dart';
 import '../services/notification_service.dart';
 import '../services/prayer_times.dart';
@@ -48,6 +49,18 @@ class AppState extends ChangeNotifier {
   int _salawatStart = 8;
   int _salawatEnd = 23;
   String _salawatVoice = 'salawat_1';
+  bool _salawatRespectSilent = false;
+
+  // adhan
+  bool _adhanEnabled = false;
+  String _adhanId = 'makkah_mulla';
+  String _fajrAdhanId = 'same'; // same | <id>
+  List<bool> _adhanPrayers = [true, true, true, true, true];
+  bool _adhanVolumeStop = true;
+  bool _adhanFlipStop = true;
+
+  // hijri
+  int _hijriAdjust = 0;
 
   // prayer
   String _cityKey = 'cairo';
@@ -93,6 +106,14 @@ class AppState extends ChangeNotifier {
   int get salawatStart => _salawatStart;
   int get salawatEnd => _salawatEnd;
   String get salawatVoice => _salawatVoice;
+  bool get salawatRespectSilent => _salawatRespectSilent;
+  bool get adhanEnabled => _adhanEnabled;
+  String get adhanId => _adhanId;
+  String get fajrAdhanId => _fajrAdhanId;
+  List<bool> get adhanPrayers => List.unmodifiable(_adhanPrayers);
+  bool get adhanVolumeStop => _adhanVolumeStop;
+  bool get adhanFlipStop => _adhanFlipStop;
+  int get hijriAdjust => _hijriAdjust;
 
   String get cityKey => _cityKey;
   String get methodOverride => _methodOverride;
@@ -248,6 +269,17 @@ class AppState extends ChangeNotifier {
       _salawatStart = prefs.getInt('salawatStart') ?? 8;
       _salawatEnd = prefs.getInt('salawatEnd') ?? 23;
       _salawatVoice = prefs.getString('salawatVoice') ?? 'salawat_1';
+      _salawatRespectSilent = prefs.getBool('salawatRespectSilent') ?? false;
+      _adhanEnabled = prefs.getBool('adhanEnabled') ?? false;
+      _adhanId = prefs.getString('adhanId') ?? 'makkah_mulla';
+      _fajrAdhanId = prefs.getString('fajrAdhanId') ?? 'same';
+      final ap = prefs.getString('adhanPrayers');
+      if (ap != null && ap.length == 5) {
+        _adhanPrayers = ap.split('').map((c) => c == '1').toList();
+      }
+      _adhanVolumeStop = prefs.getBool('adhanVolumeStop') ?? true;
+      _adhanFlipStop = prefs.getBool('adhanFlipStop') ?? true;
+      _hijriAdjust = prefs.getInt('hijriAdjust') ?? 0;
 
       _cityKey = prefs.getString('cityKey') ?? 'cairo';
       _gpsLat = prefs.getDouble('gpsLat');
@@ -316,6 +348,15 @@ class AppState extends ChangeNotifier {
       await prefs.setInt('salawatStart', _salawatStart);
       await prefs.setInt('salawatEnd', _salawatEnd);
       await prefs.setString('salawatVoice', _salawatVoice);
+      await prefs.setBool('salawatRespectSilent', _salawatRespectSilent);
+      await prefs.setBool('adhanEnabled', _adhanEnabled);
+      await prefs.setString('adhanId', _adhanId);
+      await prefs.setString('fajrAdhanId', _fajrAdhanId);
+      await prefs.setString(
+          'adhanPrayers', _adhanPrayers.map((b) => b ? '1' : '0').join());
+      await prefs.setBool('adhanVolumeStop', _adhanVolumeStop);
+      await prefs.setBool('adhanFlipStop', _adhanFlipStop);
+      await prefs.setInt('hijriAdjust', _hijriAdjust);
 
       await prefs.setString('cityKey', _cityKey);
       if (_gpsLat != null) await prefs.setDouble('gpsLat', _gpsLat!);
@@ -546,6 +587,7 @@ class AppState extends ChangeNotifier {
         startHour: _salawatStart,
         endHour: _salawatEnd,
         voice: _salawatVoice,
+        respectSilent: _salawatRespectSilent,
       );
 
   Future<void> _applyPrayers() async {
@@ -553,7 +595,8 @@ class AppState extends ChangeNotifier {
     await NotificationService().schedulePrayers(
       days: days.map((d) => d.fivePrayers).toList(),
       names: PrayerTimesCalculator.fivePrayerNamesAr,
-      atTime: _prayerAtTime,
+      // when the adhan plays, it brings its own notification
+      atTime: _prayerAtTime && !_adhanEnabled,
       beforeMinutes: _prayerBefore,
       afterAzkar: _afterPrayerAzkar,
       cityName: city.nameAr,
@@ -566,6 +609,7 @@ class AppState extends ChangeNotifier {
     await _applyDailyReminders();
     await _applySalawat();
     await _applyPrayers();
+    await applyAdhan();
     try {
       final prefs = await SharedPreferences.getInstance();
       final t = DateTime.now();
@@ -626,7 +670,9 @@ class AppState extends ChangeNotifier {
     int? start,
     int? end,
     String? voice,
+    bool? respectSilent,
   }) {
+    if (respectSilent != null) _salawatRespectSilent = respectSilent;
     if (enabled != null) _salawatEnabled = enabled;
     if (interval != null) _salawatInterval = interval;
     if (start != null) _salawatStart = start;
@@ -708,6 +754,52 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  // ---------------------------------------------------------------- adhan
+  Future<void> applyAdhan() async {
+    final path = await AdhanService.pathOf(_adhanId);
+    final fajrPath = _fajrAdhanId == 'same'
+        ? ''
+        : await AdhanService.pathOf(_fajrAdhanId);
+    await NativeBridge.configureAdhan(
+      enabled: _adhanEnabled,
+      perPrayer: _adhanPrayers,
+      path: path,
+      fajrPath: fajrPath,
+      volumeStop: _adhanVolumeStop,
+      flipStop: _adhanFlipStop,
+    );
+  }
+
+  void setAdhan({
+    bool? enabled,
+    String? id,
+    String? fajrId,
+    int? togglePrayer,
+    bool? volumeStop,
+    bool? flipStop,
+  }) {
+    if (enabled != null) _adhanEnabled = enabled;
+    if (id != null) _adhanId = id;
+    if (fajrId != null) _fajrAdhanId = fajrId;
+    if (togglePrayer != null) {
+      _adhanPrayers = List.of(_adhanPrayers);
+      _adhanPrayers[togglePrayer] = !_adhanPrayers[togglePrayer];
+    }
+    if (volumeStop != null) _adhanVolumeStop = volumeStop;
+    if (flipStop != null) _adhanFlipStop = flipStop;
+    notifyListeners();
+    _saveState().then((_) async {
+      await applyAdhan();
+      await _applyPrayers();
+    });
+  }
+
+  void setHijriAdjust(int v) {
+    _hijriAdjust = v.clamp(-2, 2);
+    notifyListeners();
+    _saveState();
+  }
+
   Future<void> requestExactAlarms() async {
     await NotificationService().requestExactPermission();
     await rescheduleAll();
@@ -759,6 +851,7 @@ class AppState extends ChangeNotifier {
       ];
       await prefs.setString('w_tips_json', jsonEncode(tips));
       await NativeBridge.updateWidgets();
+      await NativeBridge.rescheduleAdhan();
     } catch (e) {
       debugPrint('widget sync failed: $e');
     }

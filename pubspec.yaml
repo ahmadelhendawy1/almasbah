@@ -1,7 +1,7 @@
 name: al_masbah_pro
 description: تطبيق المسبحة الإلكترونية - عد الأذكار والأدعية مع أذكار الصباح والمساء ومواقيت الصلاة
 publish_to: 'none'
-version: 2.3.0+23
+version: 2.4.0+24
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -19,6 +19,7 @@ dependencies:
   google_fonts: ^6.2.1
   timezone: ^0.9.4
   geolocator: ^13.0.4
+  file_picker: ^8.1.7
 
 dev_dependencies:
   flutter_test:
