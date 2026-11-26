@@ -30,9 +30,9 @@ class AdhanService {
     AdhanVoice('husary', 'الشيخ محمود خليل الحصري', 'مصر', 'husary.mp3'),
     AdhanVoice('menshawi', 'الشيخ محمد صديق المنشاوي', 'مصر', 'menshawi.mp3'),
     AdhanVoice('mustafa_ismail', 'الشيخ مصطفى إسماعيل', 'مصر', 'mustafa_ismail.mp3'),
-    AdhanVoice('makkah_mulla', 'الشيخ علي أحمد ملا', 'الحرم المكي', 'makkah_mulla.mp3'),
-    AdhanVoice('makkah_mulla_fajr', 'أذان الفجر - الشيخ علي أحمد ملا', 'الحرم المكي', 'makkah_mulla_fajr.mp3', fajr: true),
-    AdhanVoice('makkah_hadrawi', 'الشيخ فاروق حضراوي', 'الحرم المكي', 'makkah_hadrawi.mp3'),
+    AdhanVoice('makkah_mulla', 'أذان الحرم المكي (١)', 'مكة المكرمة', 'makkah_mulla.mp3'),
+    AdhanVoice('makkah_mulla_fajr', 'أذان الفجر - الحرم المكي', 'مكة المكرمة', 'makkah_mulla_fajr.mp3', fajr: true),
+    AdhanVoice('makkah_hadrawi', 'أذان الحرم المكي (٢)', 'مكة المكرمة', 'makkah_hadrawi.mp3'),
     AdhanVoice('alafasy', 'الشيخ مشاري راشد العفاسي', 'الكويت', 'alafasy.mp3'),
     AdhanVoice('alafasy_fajr', 'أذان الفجر - الشيخ مشاري العفاسي', 'الكويت', 'alafasy_fajr.mp3', fajr: true),
   ];
