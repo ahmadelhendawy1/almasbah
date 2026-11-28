@@ -14,6 +14,7 @@ import '../l10n/app_localizations.dart';
 import 'library_screen.dart';
 import 'prayer_screen.dart';
 import 'settings_screen.dart';
+import 'permissions_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -36,6 +37,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // first launch: ask for every permission the app needs
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) PermissionsScreen.showIfNeeded(context);
+    });
   }
 
   @override
@@ -367,7 +372,7 @@ class _CounterView extends StatelessWidget {
           padding: EdgeInsets.only(
               bottom: MediaQuery.of(context).padding.bottom + 6, top: 2),
           child: Text(
-            'Ai4edutech.com • v2.6',
+            'Ai4edutech.com • v2.7',
             style: TextStyle(
               fontSize: 10,
               fontWeight: FontWeight.w500,

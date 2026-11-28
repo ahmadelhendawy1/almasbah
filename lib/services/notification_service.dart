@@ -94,12 +94,16 @@ class NotificationService {
 
     await _createChannels();
 
+    // permissions are requested on the first-launch permissions screen
+    await refreshExactPermission();
+  }
+
+  Future<void> requestNotificationPermission() async {
     try {
       await _android?.requestNotificationsPermission();
     } catch (e) {
       debugPrint('notification permission: $e');
     }
-    await refreshExactPermission();
   }
 
   Future<void> _createChannels() async {

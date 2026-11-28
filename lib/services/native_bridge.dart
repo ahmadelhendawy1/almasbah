@@ -101,6 +101,36 @@ class NativeBridge {
     }
   }
 
+  static Future<bool> batteryUnrestricted() async {
+    try {
+      return await _channel.invokeMethod<bool>('batteryUnrestricted') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> requestBatteryUnrestricted() async {
+    try {
+      await _channel.invokeMethod('requestBatteryUnrestricted');
+    } catch (_) {}
+  }
+
+  static Future<bool> openAutostart() async {
+    try {
+      return await _channel.invokeMethod<bool>('openAutostart') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<String> manufacturer() async {
+    try {
+      return await _channel.invokeMethod<String>('manufacturer') ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
   static Future<String> adhanStatus() async {
     try {
       return await _channel.invokeMethod<String>('adhanStatus') ?? '';

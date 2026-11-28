@@ -9,6 +9,7 @@ import '../providers/app_state.dart';
 import '../theme/app_themes.dart';
 import '../l10n/app_localizations.dart';
 import '../services/native_bridge.dart';
+import 'permissions_screen.dart';
 import '../services/notification_service.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -119,6 +120,16 @@ class SettingsScreen extends StatelessWidget {
               onTap: appState.requestExactAlarms,
             ),
           ],
+          const SizedBox(height: 8),
+          _ActionTile(
+            icon: '🛡️',
+            title: 'مراجعة كل أذونات التطبيق (الإشعارات، المنبهات، البطارية، الموقع)',
+            action: 'فتح',
+            themeData: themeData,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const PermissionsScreen()),
+            ),
+          ),
           const SizedBox(height: 8),
           _ActionTile(
             icon: '🔋',
@@ -637,7 +648,7 @@ class SettingsScreen extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            '${l10n.get("version")} 2.6.0',
+            '${l10n.get("version")} 2.7.0',
             style: TextStyle(fontSize: 12, color: themeData.textSecondary),
           ),
           const SizedBox(height: 8),
