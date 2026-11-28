@@ -52,6 +52,7 @@ class MainActivity : FlutterActivity() {
                         )
                         result.success(true)
                     }
+                    "adhanStatus" -> result.success(AdhanScheduler.status(applicationContext))
                     "rescheduleAdhan" -> {
                         AdhanScheduler.schedule(applicationContext)
                         result.success(true)

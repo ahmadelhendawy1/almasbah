@@ -336,8 +336,10 @@ class _CounterView extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),
             child: Center(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420, maxHeight: 330),
+                child: FittedBox(
+                fit: BoxFit.contain,
                 child: SizedBox(
                   width: 320,
                   height: 250,
@@ -354,15 +356,18 @@ class _CounterView extends StatelessWidget {
                   ),
                 ),
               ),
+              ),
             ),
           ),
         ),
 
         // Footer + Space for bottom nav bar
         Padding(
-          padding: const EdgeInsets.only(bottom: 96, top: 2),
+          // extendBody: padding.bottom = bottom nav bar + system navigation bar
+          padding: EdgeInsets.only(
+              bottom: MediaQuery.of(context).padding.bottom + 6, top: 2),
           child: Text(
-            'Ai4edutech.com • v2.5',
+            'Ai4edutech.com • v2.6',
             style: TextStyle(
               fontSize: 10,
               fontWeight: FontWeight.w500,

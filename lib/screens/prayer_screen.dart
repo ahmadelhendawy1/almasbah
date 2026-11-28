@@ -889,6 +889,17 @@ class _AdhanSection extends StatelessWidget {
               ),
             ],
           )),
+          FutureBuilder<String>(
+            future: Future.delayed(const Duration(milliseconds: 400), NativeBridge.adhanStatus),
+            builder: (ctx, snap) => (snap.data ?? '').isEmpty
+                ? const SizedBox()
+                : Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(snap.data!,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 12, height: 1.6, color: t.textSecondary)),
+                  ),
+          ),
           Row(
             children: [
               Expanded(

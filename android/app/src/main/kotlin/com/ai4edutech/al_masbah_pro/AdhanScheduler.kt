@@ -65,16 +65,57 @@ object AdhanScheduler {
         if (!st.getBoolean("adhan_enabled", false)) return
         val (p, t) = next(ctx) ?: return
         val pi = pending(ctx, p, t)
+        val exactOk = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t, pi)
+            if (exactOk) {
+                // Alarm clock = highest priority: exact even in Doze, and allowed to
+                // start the foreground audio service from the background.
+                val show = WidgetUtils.launchAppIntent(ctx, 951)
+                am.setAlarmClock(AlarmManager.AlarmClockInfo(t, show), pi)
             } else {
-                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t, pi)
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t, pi)
             }
         } catch (e: SecurityException) {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t, pi)
         }
+        val f = java.text.SimpleDateFormat("hh:mm a", java.util.Locale("ar"))
+        st.edit().putString("adhan_next", "${NAMES.getOrElse(p) { "" }} ${f.format(java.util.Date(t))}" +
+            if (exactOk) "" else " (تنبيه غير دقيق: فعّل المنبهات الدقيقة)").apply()
     }
+
+    private fun log(ctx: Context, what: String) {
+        val f = java.text.SimpleDateFormat("EEEE hh:mm a", java.util.Locale("ar"))
+        WidgetUtils.widgetState(ctx).edit().putString("adhan_last", "${f.format(java.util.Date())} — $what").apply()
+    }
+
+    fun status(ctx: Context): String {
+        val st = WidgetUtils.widgetState(ctx)
+        val next = st.getString("adhan_next", "") ?: ""
+        val last = st.getString("adhan_last", "") ?: ""
+        return listOf(
+            if (next.isNotEmpty()) "الأذان القادم: $next" else "",
+            if (last.isNotEmpty()) "آخر أذان: $last" else ""
+        ).filter { it.isNotEmpty() }.joinToString("\n")
+    }
+
+    // keeps the fallback player alive
+    private var fallbackPlayer: android.media.MediaPlayer? = null
+
+    private fun playDirect(ctx: Context, path: String): Boolean = try {
+        fallbackPlayer?.release()
+        val mp = android.media.MediaPlayer()
+        mp.setAudioAttributes(
+            android.media.AudioAttributes.Builder()
+                .setUsage(android.media.AudioAttributes.USAGE_ALARM)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build()
+        )
+        mp.setDataSource(path)
+        mp.setOnCompletionListener { it.release(); fallbackPlayer = null }
+        mp.prepare()
+        mp.start()
+        fallbackPlayer = mp
+        true
+    } catch (e: Exception) { false }
 
     fun fire(ctx: Context, prayer: Int) {
         val st = WidgetUtils.widgetState(ctx)
@@ -86,11 +127,17 @@ object AdhanScheduler {
         val title = "حان الآن موعد أذان $name"
         val text = "$city • اضغط زر الصوت أو اقلب الهاتف لإيقاف الأذان"
         if (path.isEmpty() || !File(path).exists()) {
-            // no adhan file yet: at least an alert
+            log(ctx, "$name: لا يوجد ملف أذان محمّل")
             SalawatScheduler.simpleAlert(ctx, title, city)
             return
         }
-        if (!AudioPlayService.start(ctx, path, title, text, "adhan")) {
+        if (AudioPlayService.start(ctx, path, title, text, "adhan")) {
+            log(ctx, "$name: تم تشغيل الأذان")
+        } else if (playDirect(ctx, path)) {
+            log(ctx, "$name: تم التشغيل (وضع بديل)")
+            SalawatScheduler.simpleAlert(ctx, title, city)
+        } else {
+            log(ctx, "$name: منع النظام تشغيل الصوت")
             SalawatScheduler.simpleAlert(ctx, title, city)
         }
     }

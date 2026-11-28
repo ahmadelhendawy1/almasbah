@@ -101,6 +101,14 @@ class NativeBridge {
     }
   }
 
+  static Future<String> adhanStatus() async {
+    try {
+      return await _channel.invokeMethod<String>('adhanStatus') ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
   static Future<void> rescheduleAdhan() async {
     try {
       await _channel.invokeMethod('rescheduleAdhan');

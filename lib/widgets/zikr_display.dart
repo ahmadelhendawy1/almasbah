@@ -35,7 +35,7 @@ class ZikrDisplayCard extends StatelessWidget {
 
     // Never taller than ~22% of the screen: long azkar scroll inside the card,
     // so the orb below always keeps its space.
-    final maxH = (MediaQuery.of(context).size.height * 0.22).clamp(110.0, 220.0);
+    final maxH = (MediaQuery.of(context).size.height * 0.20).clamp(90.0, 200.0);
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxH),
       child: Container(
@@ -73,24 +73,6 @@ class ZikrDisplayCard extends StatelessWidget {
               ),
             ),
 
-            // Source
-            if (zikr.source != null && zikr.source!.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text(
-                zikr.source!,
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, color: themeData.accentPrimary),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-
-            // Target info
-            const SizedBox(height: 4),
-            Text(
-              targetInfo,
-              style: TextStyle(fontSize: 11, color: themeData.textSecondary),
-            ),
           ],
         ),
       ),
