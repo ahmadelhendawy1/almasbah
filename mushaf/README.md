@@ -1,9 +1,11 @@
 # Mushaf pages (Madinah Mushaf, Hafs, 604 pages)
 
-`1.png` … `604.png` — 1024×1656, downloaded by the app on demand (or all at once).
+`1.jpg` … `604.jpg` — 750×1075, blue-frame edition. The app downloads them on
+demand (or all at once for offline reading).
 
-Source: quran.com Madani page images (generated from the King Fahd Glorious Quran
-Printing Complex fonts, Madinah Mushaf by Uthman Taha), via
-https://github.com/mahmoud123-karash/islamic_data (quran/images/high_res).
-The page artwork belongs to the King Fahd Complex; provided here for free,
-non-commercial religious use with attribution.
+Source: the free "big-quran" PDF from https://www.pdfquran.com/ (Madinah Mushaf
+layout, King Fahd Glorious Quran Printing Complex). The original page images
+were extracted from the PDF without re-compression: PDF page n+2 = Mushaf page n
+(the PDF's first 3 pages are covers, the last 17 are the end matter).
+
+Provided for free, non-commercial religious use with attribution to the source.
