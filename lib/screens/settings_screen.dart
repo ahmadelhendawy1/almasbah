@@ -648,7 +648,7 @@ class SettingsScreen extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            '${l10n.get("version")} 2.7.0',
+            '${l10n.get("version")} 2.8.0',
             style: TextStyle(fontSize: 12, color: themeData.textSecondary),
           ),
           const SizedBox(height: 8),

@@ -43,6 +43,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="build-${{ github.run_number }}"
-          if [ "$SIGNED" = release ]; then OUT=al_masbah_pro_v2.7.apk; else OUT=al_masbah_pro_v2.7_debugsigned.apk; fi
+          if [ "$SIGNED" = release ]; then OUT=al_masbah_pro_v2.8.apk; else OUT=al_masbah_pro_v2.8_debugsigned.apk; fi
           cp build/app/outputs/flutter-apk/app-release.apk "$OUT"
-          gh release create "$TAG" "$OUT" --title "مسبحتي v2.7 ($TAG)" --notes "Signed: $SIGNED - commit ${{ github.sha }}"
+          gh release create "$TAG" "$OUT" --title "مسبحتي v2.8 ($TAG)" --notes "Signed: $SIGNED - commit ${{ github.sha }}"

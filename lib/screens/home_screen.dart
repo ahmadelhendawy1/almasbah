@@ -13,6 +13,7 @@ import '../widgets/islamic_quote.dart';
 import '../l10n/app_localizations.dart';
 import 'library_screen.dart';
 import 'prayer_screen.dart';
+import 'mushaf_screen.dart';
 import 'settings_screen.dart';
 import 'permissions_screen.dart';
 
@@ -29,6 +30,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final List<Widget> _screens = [
     const _CounterView(),
     const LibraryScreen(),
+    const MushafScreen(),
     const PrayerScreen(),
     const SettingsScreen(),
   ];
@@ -223,18 +225,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 onTap: () => setState(() => _currentIndex = 1),
               ),
               _NavItem(
-                icon: '🕌',
-                label: l10n.get('navPrayer'),
+                icon: '📖',
+                label: 'المصحف',
                 isActive: _currentIndex == 2,
                 themeData: themeData,
                 onTap: () => setState(() => _currentIndex = 2),
               ),
               _NavItem(
-                icon: '⚙️',
-                label: l10n.get('navSettings'),
+                icon: '🕌',
+                label: l10n.get('navPrayer'),
                 isActive: _currentIndex == 3,
                 themeData: themeData,
                 onTap: () => setState(() => _currentIndex = 3),
+              ),
+              _NavItem(
+                icon: '⚙️',
+                label: l10n.get('navSettings'),
+                isActive: _currentIndex == 4,
+                themeData: themeData,
+                onTap: () => setState(() => _currentIndex = 4),
               ),
             ],
           ),
@@ -265,7 +274,7 @@ class _NavItem extends StatelessWidget {
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
         decoration: BoxDecoration(
           gradient: isActive
               ? LinearGradient(
@@ -372,7 +381,7 @@ class _CounterView extends StatelessWidget {
           padding: EdgeInsets.only(
               bottom: MediaQuery.of(context).padding.bottom + 6, top: 2),
           child: Text(
-            'Ai4edutech.com • v2.7',
+            'Ai4edutech.com • v2.8',
             style: TextStyle(
               fontSize: 10,
               fontWeight: FontWeight.w500,

@@ -72,7 +72,7 @@ class AppState extends ChangeNotifier {
   int _prayerBefore = 0; // minutes, 0 = off
   bool _afterPrayerAzkar = true;
 
-  /// Navigation request for HomeScreen (0 counter, 1 library, 2 prayer, 3 settings)
+  /// Navigation request for HomeScreen (0 counter, 1 library, 2 mushaf, 3 prayer, 4 settings)
   int? _requestedTab;
 
   final AudioPlayer _tickPlayer = AudioPlayer();
@@ -210,7 +210,7 @@ class AppState extends ChangeNotifier {
         }
         break;
       case 'tab':
-        _requestedTab = parts[1] == 'prayer' ? 2 : 0;
+        _requestedTab = parts[1] == 'prayer' ? 3 : 0;
         break;
     }
     notifyListeners();
