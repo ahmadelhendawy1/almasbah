@@ -1,6 +1,6 @@
 /// 📖 Mushaf: the Madinah Mushaf (Hafs, 604 pages) as page images.
 /// Tab view = continue reading / bookmark / surah & juz index / offline download.
-/// Reader = full-screen right-to-left page turning, cream paper or night mode.
+/// Reader = full-screen right-to-left page turning, blue-frame pages or dimmed night mode.
 library;
 
 import 'dart:io';
@@ -15,7 +15,7 @@ import '../providers/app_state.dart';
 import '../services/mushaf_service.dart';
 import '../theme/app_themes.dart';
 
-const Color _cream = Color(0xFFFFF8E2);
+const Color _paper = Color(0xFFFFFFFF);
 const String _kLast = 'mushafLastPage';
 const String _kMark = 'mushafBookmark';
 const String _kNight = 'mushafNight';
@@ -195,7 +195,7 @@ class _MushafScreenState extends State<MushafScreen> {
                             ? 'المصحف محمّل كاملًا ويعمل بدون إنترنت'
                             : _downloading
                                 ? 'جارِ التحميل: ${_arNum(_progress)} / ٦٠٤'
-                                : 'محمّل ${_arNum(_downloaded)} من ٦٠٤ صفحة (≈٧٥ ميجا للكل)',
+                                : 'محمّل ${_arNum(_downloaded)} من ٦٠٤ صفحة (≈١٦٠ ميجا للكل)',
                         style: TextStyle(fontSize: 13.5, color: t.textPrimary),
                       ),
                     ),
@@ -447,7 +447,7 @@ class _MushafReaderState extends State<MushafReader> {
 
   @override
   Widget build(BuildContext context) {
-    final bg = _night ? Colors.black : _cream;
+    final bg = _night ? Colors.black : _paper;
     final fg = _night ? const Color(0xFFE8DFC8) : const Color(0xFF3B2F1E);
     final surah = surahNamesAr[surahOfPage(_page) - 1];
 
@@ -679,15 +679,10 @@ class _MushafPageState extends State<_MushafPage> {
       );
     }
 
-    // cream paper: multiply white -> cream; night: invert to light text on black
+    // pages are shown exactly as printed; night mode only dims them
     final ColorFilter filter = widget.night
-        ? const ColorFilter.matrix(<double>[
-            -0.91, 0, 0, 0, 232, //
-            0, -0.87, 0, 0, 223,
-            0, 0, -0.78, 0, 200,
-            0, 0, 0, 1, 0,
-          ])
-        : const ColorFilter.mode(_cream, BlendMode.multiply);
+        ? const ColorFilter.mode(Color(0xFF8C8C8C), BlendMode.modulate)
+        : const ColorFilter.mode(Colors.white, BlendMode.modulate);
 
     return SafeArea(
       child: Center(

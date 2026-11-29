@@ -18,13 +18,20 @@ class MushafService {
   static Future<String> dir() async {
     if (_dir != null) return _dir!;
     final base = await NativeBridge.filesDir();
-    final d = Directory('$base/mushaf');
+    // v2: blue-frame edition (.jpg). Remove the old cream edition (.png) once.
+    final old = Directory('$base/mushaf');
+    if (await old.exists()) {
+      try {
+        await old.delete(recursive: true);
+      } catch (_) {}
+    }
+    final d = Directory('$base/mushaf_blue');
     if (!await d.exists()) await d.create(recursive: true);
     _dir = d.path;
     return _dir!;
   }
 
-  static Future<File> fileOf(int page) async => File('${await dir()}/$page.png');
+  static Future<File> fileOf(int page) async => File('${await dir()}/$page.jpg');
 
   static Future<bool> has(int page) async {
     final f = await fileOf(page);
@@ -36,7 +43,7 @@ class MushafService {
     if (!await d.exists()) return 0;
     var n = 0;
     await for (final e in d.list()) {
-      if (e is File && e.path.endsWith('.png')) n++;
+      if (e is File && e.path.endsWith('.jpg')) n++;
     }
     return n;
   }
@@ -51,7 +58,7 @@ class MushafService {
         if (await f.exists() && await f.length() > 5000) return f;
         final c = client ?? (HttpClient()..connectionTimeout = const Duration(seconds: 20));
         try {
-          final req = await c.getUrl(Uri.parse('$baseUrl$page.png'));
+          final req = await c.getUrl(Uri.parse('$baseUrl$page.jpg'));
           final res = await req.close();
           if (res.statusCode != 200) return null;
           final tmp = File('${f.path}.part');
