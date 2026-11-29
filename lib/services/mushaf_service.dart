@@ -18,14 +18,16 @@ class MushafService {
   static Future<String> dir() async {
     if (_dir != null) return _dir!;
     final base = await NativeBridge.filesDir();
-    // v2: blue-frame edition (.jpg). Remove the old cream edition (.png) once.
-    final old = Directory('$base/mushaf');
-    if (await old.exists()) {
-      try {
-        await old.delete(recursive: true);
-      } catch (_) {}
+    // v3: blue-frame edition cropped to the border. Remove older editions once.
+    for (final name in ['mushaf', 'mushaf_blue']) {
+      final old = Directory('$base/$name');
+      if (await old.exists()) {
+        try {
+          await old.delete(recursive: true);
+        } catch (_) {}
+      }
     }
-    final d = Directory('$base/mushaf_blue');
+    final d = Directory('$base/mushaf_v3');
     if (!await d.exists()) await d.create(recursive: true);
     _dir = d.path;
     return _dir!;

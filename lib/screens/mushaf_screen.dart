@@ -403,6 +403,10 @@ class _MushafReaderState extends State<MushafReader> {
       });
     });
     _prefetch(_page);
+    // bars show briefly so the reader knows they exist, then the page fills the screen
+    Future.delayed(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _chrome = false);
+    });
   }
 
   @override
@@ -684,20 +688,16 @@ class _MushafPageState extends State<_MushafPage> {
         ? const ColorFilter.mode(Color(0xFF8C8C8C), BlendMode.modulate)
         : const ColorFilter.mode(Colors.white, BlendMode.modulate);
 
-    return SafeArea(
-      child: Center(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-            child: ColorFiltered(
-              colorFilter: filter,
-              child: Image.file(
-                _file!,
-                fit: BoxFit.contain,
-                gaplessPlayback: true,
-                filterQuality: FilterQuality.medium,
-              ),
-            ),
-          ),
+    // full-bleed: the blue border is the edge of the screen on all sides
+    return SizedBox.expand(
+      child: ColorFiltered(
+        colorFilter: filter,
+        child: Image.file(
+          _file!,
+          fit: BoxFit.fill,
+          gaplessPlayback: true,
+          filterQuality: FilterQuality.medium,
+        ),
       ),
     );
   }
