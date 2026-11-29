@@ -1,6 +1,6 @@
 # Mushaf pages (Madinah Mushaf, Hafs, 604 pages)
 
-`1.jpg` … `604.jpg` — 750×1075, blue-frame edition. The app downloads them on
+`1.jpg` … `604.jpg` — blue-frame edition, cropped to the outer blue border (585×925). The app downloads them on
 demand (or all at once for offline reading).
 
 Source: the free "big-quran" PDF from https://www.pdfquran.com/ (Madinah Mushaf
