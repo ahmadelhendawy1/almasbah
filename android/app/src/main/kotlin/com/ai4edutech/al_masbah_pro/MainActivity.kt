@@ -92,7 +92,7 @@ class MainActivity : FlutterActivity() {
                         val path = when (sound) {
                             "qiyam" -> PreAlertScheduler.QIYAM_SOUND
                             "fajr_haram" -> "raw:fajr_haram"
-                            "jumuah" -> "raw:chime_2|raw:pre_jumuah"
+                            "jumuah" -> "raw:pre_jumuah"
                             else -> PreAlertScheduler.soundPath(applicationContext, sound, prayer)
                         }
                         result.success(
@@ -101,21 +101,6 @@ class MainActivity : FlutterActivity() {
                                 "اضغط زر الصوت للإيقاف", "prealert_preview"
                             )
                         )
-                    }
-                    "ttsArabicStatus" -> {
-                        // -1 unknown (never tried), 1 ok, 0 missing
-                        val st = WidgetUtils.widgetState(applicationContext)
-                        result.success(if (!st.contains("tts_arabic_ok")) -1 else if (st.getBoolean("tts_arabic_ok", false)) 1 else 0)
-                    }
-                    "openTtsSettings" -> {
-                        val ok = try {
-                            startActivity(Intent("com.android.settings.TTS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
-                        } catch (e: Exception) {
-                            try {
-                                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=com.google.android.tts")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
-                            } catch (e2: Exception) { false }
-                        }
-                        result.success(ok)
                     }
                     "rescheduleAdhan" -> {
                         AdhanScheduler.schedule(applicationContext)

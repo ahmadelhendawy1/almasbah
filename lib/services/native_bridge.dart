@@ -193,21 +193,6 @@ class NativeBridge {
     }
   }
 
-  /// -1 not tried yet, 1 Arabic voice works, 0 no Arabic voice on this phone
-  static Future<int> ttsArabicStatus() async {
-    try {
-      return await _channel.invokeMethod<int>('ttsArabicStatus') ?? -1;
-    } catch (_) {
-      return -1;
-    }
-  }
-
-  static Future<void> openTtsSettings() async {
-    try {
-      await _channel.invokeMethod('openTtsSettings');
-    } catch (_) {}
-  }
-
   static Future<void> openUrl(String url) async {
     try {
       await _channel.invokeMethod('openUrl', {'url': url});

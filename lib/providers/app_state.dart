@@ -72,7 +72,7 @@ class AppState extends ChangeNotifier {
   int _timeOffset = 0; // minutes: 0 auto (phone), +60 / -60 manual summer/winter
   bool _prayerAtTime = true;
   int _prayerBefore = 0; // minutes, 0 = off
-  String _preSound = 'recorded'; // recorded | voice | chime_1..4 | notification
+  String _preSound = 'recorded'; // recorded (real voice) | notification (silent banner)
   bool _fajrHaram = true; // Fajr alert = «الصلاة خير من النوم» from Makkah
   bool _qiyam = false; // Qiyam al-Layl alarm (last third of the night)
   bool _afterPrayerAzkar = true;
@@ -300,10 +300,8 @@ class AppState extends ChangeNotifier {
       _prayerBefore = prefs.getInt('prayerBefore') ?? 10;
       _preSound = prefs.getString('preAlertSound') ?? 'recorded';
       // v2.11 had only the phone voice: move everyone to the real recordings once
-      if (prefs.getBool('preSoundV2') != true) {
-        if (_preSound == 'voice') _preSound = 'recorded';
-        await prefs.setBool('preSoundV2', true);
-      }
+      // tones and the phone's robotic voice were removed in v2.13
+      if (_preSound != 'notification') _preSound = 'recorded';
       _fajrHaram = prefs.getBool('fajrHaram') ?? true;
       _qiyam = prefs.getBool('qiyamAlarm') ?? false;
       _afterPrayerAzkar = prefs.getBool('afterPrayerAzkar') ?? true;
@@ -614,9 +612,8 @@ class AppState extends ChangeNotifier {
 
   Future<void> _applyPrayers() async {
     final days = PrayerTimesCalculator.forDays(city, 7);
-    // voice / chime alerts are played natively; only the plain "notification"
-    // choice keeps the old notification-sound alert
-    final nativePre = _prayerBefore > 0 && _preSound != 'notification';
+    // the alert before prayer is fully native: real voice, or a silent banner
+    final nativePre = _prayerBefore > 0;
     await NativeBridge.configurePreAlert(
         enabled: nativePre,
         minutes: _prayerBefore,

@@ -948,17 +948,11 @@ class _PreAlertSoundSection extends StatefulWidget {
 class _PreAlertSoundSectionState extends State<_PreAlertSoundSection>
     with WidgetsBindingObserver {
   static const _options = <List<String>>[
-    ['recorded', '🎙️', 'صوت مسجّل: «اقتربت صلاة …»'],
-    ['voice', '🗣️', 'نطق الموبايل الآلي'],
-    ['chime_1', '🔔', 'جرس هادئ'],
-    ['chime_2', '🎵', 'نغمتين ناعمين'],
-    ['chime_3', '🎶', 'تلات نغمات طالعة'],
-    ['chime_4', '🎐', 'أجراس الريح'],
-    ['notification', '📳', 'صوت الإشعار العادي'],
+    ['recorded', '🎙️', 'صوت: «اقتربت صلاة …»'],
+    ['notification', '🔕', 'إشعار بدون صوت'],
   ];
 
   String _status = '';
-  int _tts = -1;
 
   @override
   void initState() {
@@ -980,11 +974,7 @@ class _PreAlertSoundSectionState extends State<_PreAlertSoundSection>
 
   Future<void> _refresh() async {
     final st = await NativeBridge.preAlertStatus();
-    final tts = await NativeBridge.ttsArabicStatus();
-    if (mounted) setState(() {
-      _status = st;
-      _tts = tts;
-    });
+    if (mounted) setState(() => _status = st);
   }
 
   int _nextPrayerIndex() {
@@ -1001,9 +991,6 @@ class _PreAlertSoundSectionState extends State<_PreAlertSoundSection>
   Future<void> _preview(String sound) async {
     if (sound == 'notification') return;
     await NativeBridge.previewPreAlert(sound, _nextPrayerIndex());
-    if (sound == 'voice') {
-      Future.delayed(const Duration(seconds: 6), _refresh);
-    }
   }
 
   @override
@@ -1072,33 +1059,6 @@ class _PreAlertSoundSectionState extends State<_PreAlertSoundSection>
             if (current == 'recorded')
               _extraRow(t, '🕌', 'يوم الجمعة: «اقتربت صلاة الجمعة» بدل الظهر', null, null,
                   () => NativeBridge.previewPreAlert('jumuah', 1)),
-          ],
-          if (current == 'voice' && _tts == 0) ...[
-            const SizedBox(height: 6),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: Colors.orange.withOpacity(0.12),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children: [
-                  const Text('⚠️', style: TextStyle(fontSize: 18)),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'الموبايل مفيهوش صوت نطق عربي، فهيرن جرس بداله. '
-                      'نزّل «Google Text-to-Speech» واختار العربي من إعدادات النطق.',
-                      style: TextStyle(fontSize: 12.5, color: t.textPrimary),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: NativeBridge.openTtsSettings,
-                    child: const Text('الإعدادات'),
-                  ),
-                ],
-              ),
-            ),
           ],
           if (current != 'notification') ...[
             const SizedBox(height: 4),

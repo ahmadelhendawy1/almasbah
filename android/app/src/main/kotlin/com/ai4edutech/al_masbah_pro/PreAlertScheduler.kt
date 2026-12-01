@@ -13,8 +13,8 @@ import org.json.JSONObject
 
 /**
  * Voice / sound alert N minutes before each prayer ("اقتربت صلاة العصر").
- * Sound: "recorded" (real voice clips, Jumu'ah clip on Friday, Makkah "الصلاة خير من النوم"
- * for Fajr if chosen), "voice" (phone text-to-speech) or "chime_1".."chime_4".
+ * Sound: "recorded" = real voice clips only (no tones or music): «اقتربت صلاة …»,
+ * Jumu'ah clip on Friday, Makkah «الصلاة خير من النوم» for Fajr if chosen.
  * Also plans the optional Qiyam al-Layl alarm (start of the last third of the night).
  * Re-plans itself after every alert, from the same 7-day table the adhan uses.
  */
@@ -89,14 +89,8 @@ object PreAlertScheduler {
     fun soundPath(ctx: Context, sound: String, prayer: Int, friday: Boolean = isFriday()): String {
         val fajrHaram = WidgetUtils.widgetState(ctx).getBoolean("pre_fajr_haram", true)
         if (prayer == 0 && fajrHaram && sound != "notification") return "raw:fajr_haram"
-        return when {
-            sound.startsWith("chime_") -> "raw:$sound"
-            sound == "voice" -> "raw:chime_2|tts:${spokenText(prayer, friday)}|gap:700|tts:${spokenText(prayer, friday)}"
-            else -> {
-                val clip = if (prayer == 1 && friday) "raw:pre_jumuah" else "raw:pre_$prayer"
-                "raw:chime_2|$clip|gap:800|$clip"
-            }
-        }
+        val clip = if (prayer == 1 && friday) "raw:pre_jumuah" else "raw:pre_$prayer"
+        return "$clip|gap:900|$clip"
     }
 
     fun titleFor(ctx: Context, prayer: Int): String {
@@ -110,6 +104,10 @@ object PreAlertScheduler {
         val friday = isFriday()
         val title = if (prayer == 1 && friday) titleFor(ctx, prayer).replace("الظهر", "الجمعة") else titleFor(ctx, prayer)
         val text = "${spokenText(prayer, friday)} — استعد وجدّد وضوءك 💧"
+        if (sound == "notification") {
+            quietNotification(ctx, title, text)
+            return
+        }
         val ok = AudioPlayService.start(ctx, soundPath(ctx, sound, prayer, friday), title, text, "prealert")
         val f = java.text.SimpleDateFormat("EEEE hh:mm a", java.util.Locale("ar"))
         st.edit().putString("pre_last", "${f.format(java.util.Date())} — ${NAMES[prayer]}" +
@@ -132,7 +130,7 @@ object PreAlertScheduler {
     // ------------------------------------------------------------ Qiyam al-Layl
     const val ACTION_QIYAM = "com.ai4edutech.al_masbah_pro.QIYAM_FIRE"
     private const val REQ_QIYAM = 961
-    const val QIYAM_SOUND = "raw:chime_4|gap:400|tts:حان وقت قيام الليل، الثلث الأخير من الليل|gap:600|raw:chime_1"
+    const val QIYAM_SOUND = "raw:qiyam_haram"
 
     private fun qiyamPending(ctx: Context, at: Long): PendingIntent =
         PendingIntent.getBroadcast(

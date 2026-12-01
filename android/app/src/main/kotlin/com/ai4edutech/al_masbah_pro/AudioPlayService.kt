@@ -24,9 +24,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
-import java.util.Locale
 
 /**
  * Foreground service that plays the adhan (or a salawat clip) reliably in the background.
@@ -37,7 +34,7 @@ class AudioPlayService : Service(), SensorEventListener {
     companion object {
         const val ACTION_PLAY = "com.ai4edutech.al_masbah_pro.AUDIO_PLAY"
         const val ACTION_STOP = "com.ai4edutech.al_masbah_pro.AUDIO_STOP"
-        const val EXTRA_PATH = "path"        // absolute file path, "raw:salawat_1", "raw:chime_2" or "tts:<arabic text>"
+        const val EXTRA_PATH = "path"        // absolute file path or "raw:<name>"; "a|gap:800|b" = sequence
         const val EXTRA_TITLE = "title"
         const val EXTRA_TEXT = "text"
         const val EXTRA_KIND = "kind"        // adhan | salawat | prealert | prealert_preview
@@ -69,7 +66,6 @@ class AudioPlayService : Service(), SensorEventListener {
     private var volumeReceiver: BroadcastReceiver? = null
     private val handler = Handler(Looper.getMainLooper())
     private var startedAt = 0L
-    private var tts: TextToSpeech? = null
     private val queue = ArrayDeque<String>()
     private var curKind = "adhan"
     private var curTitle = ""
@@ -93,10 +89,9 @@ class AudioPlayService : Service(), SensorEventListener {
             startForeground(NOTIF_ID, notification)
         }
         releasePlayer()
-        releaseTts()
         curKind = kind; curTitle = title; curText = text
         startedAt = System.currentTimeMillis()
-        // a path can be a sequence: "raw:chime_2|raw:pre_2|gap:700|raw:pre_2"
+        // a path can be a sequence: "raw:pre_2|gap:800|raw:pre_2"
         queue.clear()
         queue.addAll(path.split("|").filter { it.isNotBlank() })
         afterSound()
@@ -123,10 +118,6 @@ class AudioPlayService : Service(), SensorEventListener {
                     "salawat_2" -> R.raw.salawat_2
                     "salawat_3" -> R.raw.salawat_3
                     "salawat_4" -> R.raw.salawat_4
-                    "chime_1" -> R.raw.chime_1
-                    "chime_2" -> R.raw.chime_2
-                    "chime_3" -> R.raw.chime_3
-                    "chime_4" -> R.raw.chime_4
                     "pre_0" -> R.raw.pre_0
                     "pre_1" -> R.raw.pre_1
                     "pre_2" -> R.raw.pre_2
@@ -134,6 +125,7 @@ class AudioPlayService : Service(), SensorEventListener {
                     "pre_4" -> R.raw.pre_4
                     "pre_jumuah" -> R.raw.pre_jumuah
                     "fajr_haram" -> R.raw.fajr_haram
+                    "qiyam_haram" -> R.raw.qiyam_haram
                     else -> R.raw.salawat_1
                 }
                 mp.setDataSource(this, Uri.parse("android.resource://$packageName/$res"))
@@ -157,57 +149,8 @@ class AudioPlayService : Service(), SensorEventListener {
         when {
             next.startsWith("gap:") ->
                 handler.postDelayed({ afterSound() }, next.removePrefix("gap:").toLongOrNull() ?: 600L)
-            next.startsWith("tts:") -> speak(next.removePrefix("tts:"))
             else -> play(next)
         }
-    }
-
-    // ---- Arabic text-to-speech ("اقتربت صلاة العصر"), said twice
-    private fun speak(text: String) {
-        try {
-            tts = TextToSpeech(this) { status ->
-                val t = tts
-                if (t == null || status != TextToSpeech.SUCCESS) {
-                    markTts(false); releaseTts(); afterSound(); return@TextToSpeech
-                }
-                var r = t.setLanguage(Locale("ar", "EG"))
-                if (r < 0) r = t.setLanguage(Locale("ar"))
-                if (r < 0) {
-                    // no Arabic voice on this phone: ring a bell instead of the words
-                    markTts(false)
-                    releaseTts()
-                    queue.removeAll { it.startsWith("tts:") }
-                    play("raw:chime_3")
-                    return@TextToSpeech
-                }
-                markTts(true)
-                t.setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build()
-                )
-                t.setSpeechRate(0.85f)
-                t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(id: String?) {}
-                    override fun onDone(id: String?) { handler.post { releaseTts(); afterSound() } }
-                    @Deprecated("old api")
-                    override fun onError(id: String?) { handler.post { releaseTts(); afterSound() } }
-                })
-                t.speak(text, TextToSpeech.QUEUE_FLUSH, null, "say")
-            }
-        } catch (e: Exception) {
-            markTts(false); afterSound()
-        }
-    }
-
-    private fun markTts(ok: Boolean) {
-        WidgetUtils.widgetState(this).edit().putBoolean("tts_arabic_ok", ok).apply()
-    }
-
-    private fun releaseTts() {
-        try { tts?.stop(); tts?.shutdown() } catch (_: Exception) {}
-        tts = null
     }
 
     // ---- stop with volume keys: an active MediaSession with a remote VolumeProvider
@@ -315,7 +258,6 @@ class AudioPlayService : Service(), SensorEventListener {
         val wasPreAlert = curKind == "prealert"
         queue.clear()
         releasePlayer()
-        releaseTts()
         if (wasPreAlert) PreAlertScheduler.quietNotification(this, curTitle, curText)
         curKind = "done"
         try { session?.isActive = false; session?.release() } catch (_: Exception) {}
@@ -335,7 +277,6 @@ class AudioPlayService : Service(), SensorEventListener {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         releasePlayer()
-        releaseTts()
         try { session?.release() } catch (_: Exception) {}
         try { volumeReceiver?.let { unregisterReceiver(it) } } catch (_: Exception) {}
         try { sensorManager?.unregisterListener(this) } catch (_: Exception) {}

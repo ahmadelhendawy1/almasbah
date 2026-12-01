@@ -651,7 +651,7 @@ class SettingsScreen extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Text(
-                '${l10n.get("version")} 2.12.0',
+                '${l10n.get("version")} 2.13.0',
                 style: TextStyle(fontSize: 12, color: themeData.textSecondary),
               ),
               Text('  •  ', style: TextStyle(fontSize: 12, color: themeData.textSecondary)),

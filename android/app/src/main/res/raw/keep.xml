@@ -1,3 +1,3 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@raw/salawat_*,@raw/chime_*,@raw/pre_*,@raw/fajr_haram,@drawable/ic_stat_tasbih" />
+    tools:keep="@raw/salawat_*,@raw/pre_*,@raw/fajr_haram,@raw/qiyam_haram,@drawable/ic_stat_tasbih" />
