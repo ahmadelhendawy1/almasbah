@@ -70,6 +70,7 @@ class AppState extends ChangeNotifier {
   int _timeOffset = 0; // minutes: 0 auto (phone), +60 / -60 manual summer/winter
   bool _prayerAtTime = true;
   int _prayerBefore = 0; // minutes, 0 = off
+  String _preSound = 'voice'; // voice | chime_1..4 | notification
   bool _afterPrayerAzkar = true;
 
   /// Navigation request for HomeScreen (0 counter, 1 library, 2 mushaf, 3 prayer, 4 settings)
@@ -134,6 +135,7 @@ class AppState extends ChangeNotifier {
   }
   bool get prayerAtTime => _prayerAtTime;
   int get prayerBefore => _prayerBefore;
+  String get preSound => _preSound;
   bool get afterPrayerAzkar => _afterPrayerAzkar;
 
   bool get exactAlarmsAllowed => NotificationService().exactAllowed;
@@ -287,7 +289,8 @@ class AppState extends ChangeNotifier {
       _methodOverride = prefs.getString('methodOverride') ?? 'auto';
       _timeOffset = prefs.getInt('timeOffset') ?? 0;
       _prayerAtTime = prefs.getBool('prayerAtTime') ?? true;
-      _prayerBefore = prefs.getInt('prayerBefore') ?? 0;
+      _prayerBefore = prefs.getInt('prayerBefore') ?? 10;
+      _preSound = prefs.getString('preAlertSound') ?? 'voice';
       _afterPrayerAzkar = prefs.getBool('afterPrayerAzkar') ?? true;
 
       notifyListeners();
@@ -365,6 +368,7 @@ class AppState extends ChangeNotifier {
       await prefs.setInt('timeOffset', _timeOffset);
       await prefs.setBool('prayerAtTime', _prayerAtTime);
       await prefs.setInt('prayerBefore', _prayerBefore);
+      await prefs.setString('preAlertSound', _preSound);
       await prefs.setBool('afterPrayerAzkar', _afterPrayerAzkar);
     } catch (e) {
       debugPrint('Error saving state: $e');
@@ -592,12 +596,17 @@ class AppState extends ChangeNotifier {
 
   Future<void> _applyPrayers() async {
     final days = PrayerTimesCalculator.forDays(city, 7);
+    // voice / chime alerts are played natively; only the plain "notification"
+    // choice keeps the old notification-sound alert
+    final nativePre = _prayerBefore > 0 && _preSound != 'notification';
+    await NativeBridge.configurePreAlert(
+        enabled: nativePre, minutes: _prayerBefore, sound: _preSound);
     await NotificationService().schedulePrayers(
       days: days.map((d) => d.fivePrayers).toList(),
       names: PrayerTimesCalculator.fivePrayerNamesAr,
       // when the adhan plays, it brings its own notification
       atTime: _prayerAtTime && !_adhanEnabled,
-      beforeMinutes: _prayerBefore,
+      beforeMinutes: nativePre ? 0 : _prayerBefore,
       afterAzkar: _afterPrayerAzkar,
       cityName: city.nameAr,
     );
@@ -692,6 +701,12 @@ class AppState extends ChangeNotifier {
     } catch (e) {
       debugPrint('preview failed: $e');
     }
+  }
+
+  void setPreSound(String sound) {
+    _preSound = sound;
+    notifyListeners();
+    _saveState().then((_) => _applyPrayers());
   }
 
   void setPrayerSettings({

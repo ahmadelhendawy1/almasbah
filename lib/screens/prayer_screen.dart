@@ -356,6 +356,10 @@ class _PrayerScreenState extends State<PrayerScreen> {
               ],
             ),
           ),
+          if (appState.prayerBefore > 0) ...[
+            const SizedBox(height: 8),
+            _PreAlertSoundSection(themeData: themeData),
+          ],
           if (!appState.exactAlarmsAllowed) ...[
             const SizedBox(height: 10),
             _WarningCard(
@@ -924,6 +928,176 @@ class _AdhanSection extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+
+// =============================================================================
+/// Sound for the alert before prayer: spoken "اقتربت صلاة العصر" or a tone.
+class _PreAlertSoundSection extends StatefulWidget {
+  final AppThemeData themeData;
+  const _PreAlertSoundSection({required this.themeData});
+
+  @override
+  State<_PreAlertSoundSection> createState() => _PreAlertSoundSectionState();
+}
+
+class _PreAlertSoundSectionState extends State<_PreAlertSoundSection>
+    with WidgetsBindingObserver {
+  static const _options = <List<String>>[
+    ['voice', '🗣️', 'صوت: «اقتربت صلاة العصر»'],
+    ['chime_1', '🔔', 'جرس هادئ'],
+    ['chime_2', '🎵', 'نغمتين ناعمين'],
+    ['chime_3', '🎶', 'تلات نغمات طالعة'],
+    ['chime_4', '🎐', 'أجراس الريح'],
+    ['notification', '📳', 'صوت الإشعار العادي'],
+  ];
+
+  String _status = '';
+  int _tts = -1;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.resumed) _refresh();
+  }
+
+  Future<void> _refresh() async {
+    final st = await NativeBridge.preAlertStatus();
+    final tts = await NativeBridge.ttsArabicStatus();
+    if (mounted) setState(() {
+      _status = st;
+      _tts = tts;
+    });
+  }
+
+  int _nextPrayerIndex() {
+    // preview with the prayer that is coming next, so it sounds real
+    final now = DateTime.now();
+    final city = context.read<AppState>().city;
+    final today = PrayerTimesCalculator.forDays(city, 1).first.fivePrayers;
+    for (var i = 0; i < today.length; i++) {
+      if (today[i].isAfter(now)) return i;
+    }
+    return 0;
+  }
+
+  Future<void> _preview(String sound) async {
+    if (sound == 'notification') return;
+    await NativeBridge.previewPreAlert(sound, _nextPrayerIndex());
+    if (sound == 'voice') {
+      Future.delayed(const Duration(seconds: 6), _refresh);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final appState = context.watch<AppState>();
+    final t = widget.themeData;
+    final current = appState.preSound;
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+      decoration: BoxDecoration(
+        color: t.glassBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: t.glassBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('🔊 صوت التنبيه قبل الصلاة',
+              style: TextStyle(
+                  fontSize: 15, fontWeight: FontWeight.bold, color: t.textPrimary)),
+          const SizedBox(height: 4),
+          for (final o in _options)
+            InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () {
+                appState.setPreSound(o[0]);
+                _preview(o[0]);
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Row(
+                  children: [
+                    Icon(
+                      current == o[0]
+                          ? Icons.radio_button_checked_rounded
+                          : Icons.radio_button_off_rounded,
+                      color: current == o[0] ? t.accentPrimary : t.textSecondary,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(o[1], style: const TextStyle(fontSize: 18)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(o[2],
+                          style: TextStyle(fontSize: 14, color: t.textPrimary)),
+                    ),
+                    if (o[0] != 'notification')
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        icon: Icon(Icons.play_circle_outline_rounded,
+                            color: t.accentPrimary),
+                        onPressed: () => _preview(o[0]),
+                      )
+                    else
+                      const SizedBox(height: 40),
+                  ],
+                ),
+              ),
+            ),
+          if (current == 'voice' && _tts == 0) ...[
+            const SizedBox(height: 6),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.orange.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  const Text('⚠️', style: TextStyle(fontSize: 18)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'الموبايل مفيهوش صوت نطق عربي، فهيرن جرس بداله. '
+                      'نزّل «Google Text-to-Speech» واختار العربي من إعدادات النطق.',
+                      style: TextStyle(fontSize: 12.5, color: t.textPrimary),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: NativeBridge.openTtsSettings,
+                    child: const Text('الإعدادات'),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (current != 'notification') ...[
+            const SizedBox(height: 4),
+            Text(
+              'بيشتغل حتى لو الموبايل صامت • دوس زرار الصوت يوقفه'
+              '${_status.isNotEmpty ? '\n$_status' : ''}',
+              style: TextStyle(fontSize: 11.5, color: t.textSecondary, height: 1.5),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

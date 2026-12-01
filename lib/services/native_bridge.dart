@@ -153,6 +153,54 @@ class NativeBridge {
     }
   }
 
+  // ---------------- voice / sound alert before prayer
+  static Future<void> configurePreAlert({
+    required bool enabled,
+    required int minutes,
+    required String sound,
+  }) async {
+    try {
+      await _channel.invokeMethod('configurePreAlert',
+          {'enabled': enabled, 'minutes': minutes, 'sound': sound});
+    } catch (e) {
+      debugPrint('configurePreAlert failed: $e');
+    }
+  }
+
+  static Future<String> preAlertStatus() async {
+    try {
+      return await _channel.invokeMethod<String>('preAlertStatus') ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  /// [prayer] 0 fajr .. 4 isha
+  static Future<bool> previewPreAlert(String sound, int prayer) async {
+    try {
+      return await _channel.invokeMethod<bool>(
+              'previewPreAlert', {'sound': sound, 'prayer': prayer}) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// -1 not tried yet, 1 Arabic voice works, 0 no Arabic voice on this phone
+  static Future<int> ttsArabicStatus() async {
+    try {
+      return await _channel.invokeMethod<int>('ttsArabicStatus') ?? -1;
+    } catch (_) {
+      return -1;
+    }
+  }
+
+  static Future<void> openTtsSettings() async {
+    try {
+      await _channel.invokeMethod('openTtsSettings');
+    } catch (_) {}
+  }
+
   static Future<void> stopAudio() async {
     try {
       await _channel.invokeMethod('stopAudio');

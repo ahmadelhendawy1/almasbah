@@ -24,6 +24,9 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import java.util.Locale
 
 /**
  * Foreground service that plays the adhan (or a salawat clip) reliably in the background.
@@ -34,10 +37,10 @@ class AudioPlayService : Service(), SensorEventListener {
     companion object {
         const val ACTION_PLAY = "com.ai4edutech.al_masbah_pro.AUDIO_PLAY"
         const val ACTION_STOP = "com.ai4edutech.al_masbah_pro.AUDIO_STOP"
-        const val EXTRA_PATH = "path"        // absolute file path, or "raw:salawat_1"
+        const val EXTRA_PATH = "path"        // absolute file path, "raw:salawat_1", "raw:chime_2" or "tts:<arabic text>"
         const val EXTRA_TITLE = "title"
         const val EXTRA_TEXT = "text"
-        const val EXTRA_KIND = "kind"        // adhan | salawat
+        const val EXTRA_KIND = "kind"        // adhan | salawat | prealert | prealert_preview
         private const val CHANNEL_ID = "adhan_playback"
         private const val NOTIF_ID = 7101
 
@@ -66,6 +69,11 @@ class AudioPlayService : Service(), SensorEventListener {
     private var volumeReceiver: BroadcastReceiver? = null
     private val handler = Handler(Looper.getMainLooper())
     private var startedAt = 0L
+    private var tts: TextToSpeech? = null
+    private var pendingSpeech: String? = null
+    private var curKind = "adhan"
+    private var curTitle = ""
+    private var curText = ""
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -85,9 +93,18 @@ class AudioPlayService : Service(), SensorEventListener {
             startForeground(NOTIF_ID, notification)
         }
         releasePlayer()
+        releaseTts()
+        curKind = kind; curTitle = title; curText = text
         startedAt = System.currentTimeMillis()
-        play(path)
-        if (kind == "adhan") {
+        if (path.startsWith("tts:")) {
+            // soft chime first, then the spoken alert
+            pendingSpeech = path.removePrefix("tts:")
+            play("raw:chime_2")
+        } else {
+            pendingSpeech = null
+            play(path)
+        }
+        if (kind == "adhan" || kind.startsWith("prealert")) {
             if (WidgetUtils.widgetState(this).getBoolean("adhan_volume_stop", true)) setupVolumeStop()
             if (WidgetUtils.widgetState(this).getBoolean("adhan_flip_stop", true)) setupFlipStop()
         }
@@ -110,20 +127,84 @@ class AudioPlayService : Service(), SensorEventListener {
                     "salawat_2" -> R.raw.salawat_2
                     "salawat_3" -> R.raw.salawat_3
                     "salawat_4" -> R.raw.salawat_4
+                    "chime_1" -> R.raw.chime_1
+                    "chime_2" -> R.raw.chime_2
+                    "chime_3" -> R.raw.chime_3
+                    "chime_4" -> R.raw.chime_4
                     else -> R.raw.salawat_1
                 }
                 mp.setDataSource(this, Uri.parse("android.resource://$packageName/$res"))
             } else {
                 mp.setDataSource(path)
             }
-            mp.setOnCompletionListener { stopEverything() }
-            mp.setOnErrorListener { _, _, _ -> stopEverything(); true }
+            mp.setOnCompletionListener { afterSound() }
+            mp.setOnErrorListener { _, _, _ -> afterSound(); true }
             mp.setOnPreparedListener { it.start() }
             mp.prepareAsync()
             player = mp
         } catch (e: Exception) {
             stopEverything()
         }
+    }
+
+    private fun afterSound() {
+        val s = pendingSpeech
+        pendingSpeech = null
+        if (s != null) {
+            releasePlayer()
+            speak(s)
+        } else {
+            stopEverything()
+        }
+    }
+
+    // ---- Arabic text-to-speech ("اقتربت صلاة العصر"), said twice
+    private fun speak(text: String) {
+        try {
+            tts = TextToSpeech(this) { status ->
+                val t = tts
+                if (t == null || status != TextToSpeech.SUCCESS) {
+                    markTts(false); stopEverything(); return@TextToSpeech
+                }
+                var r = t.setLanguage(Locale("ar", "EG"))
+                if (r < 0) r = t.setLanguage(Locale("ar"))
+                if (r < 0) {
+                    // no Arabic voice on this phone: ring a bell instead
+                    markTts(false)
+                    releaseTts()
+                    play("raw:chime_3")
+                    return@TextToSpeech
+                }
+                markTts(true)
+                t.setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                t.setSpeechRate(0.85f)
+                t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(id: String?) {}
+                    override fun onDone(id: String?) { if (id == "pre2") handler.post { stopEverything() } }
+                    @Deprecated("old api")
+                    override fun onError(id: String?) { handler.post { stopEverything() } }
+                })
+                t.speak(text, TextToSpeech.QUEUE_FLUSH, null, "pre1")
+                t.playSilentUtterance(700, TextToSpeech.QUEUE_ADD, "gap")
+                t.speak(text, TextToSpeech.QUEUE_ADD, null, "pre2")
+            }
+        } catch (e: Exception) {
+            markTts(false); stopEverything()
+        }
+    }
+
+    private fun markTts(ok: Boolean) {
+        WidgetUtils.widgetState(this).edit().putBoolean("tts_arabic_ok", ok).apply()
+    }
+
+    private fun releaseTts() {
+        try { tts?.stop(); tts?.shutdown() } catch (_: Exception) {}
+        tts = null
     }
 
     // ---- stop with volume keys: an active MediaSession with a remote VolumeProvider
@@ -228,7 +309,12 @@ class AudioPlayService : Service(), SensorEventListener {
 
     private fun stopEverything() {
         handler.removeCallbacksAndMessages(null)
+        val wasPreAlert = curKind == "prealert"
+        pendingSpeech = null
         releasePlayer()
+        releaseTts()
+        if (wasPreAlert) PreAlertScheduler.quietNotification(this, curTitle, curText)
+        curKind = "done"
         try { session?.isActive = false; session?.release() } catch (_: Exception) {}
         session = null
         try { volumeReceiver?.let { unregisterReceiver(it) } } catch (_: Exception) {}
@@ -246,6 +332,7 @@ class AudioPlayService : Service(), SensorEventListener {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         releasePlayer()
+        releaseTts()
         try { session?.release() } catch (_: Exception) {}
         try { volumeReceiver?.let { unregisterReceiver(it) } } catch (_: Exception) {}
         try { sensorManager?.unregisterListener(this) } catch (_: Exception) {}

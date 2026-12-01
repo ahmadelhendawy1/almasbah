@@ -54,8 +54,44 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     }
                     "adhanStatus" -> result.success(AdhanScheduler.status(applicationContext))
+                    "configurePreAlert" -> {
+                        PreAlertScheduler.configure(
+                            applicationContext,
+                            call.argument<Boolean>("enabled") ?: false,
+                            call.argument<Int>("minutes") ?: 0,
+                            call.argument<String>("sound") ?: "voice"
+                        )
+                        result.success(true)
+                    }
+                    "preAlertStatus" -> result.success(PreAlertScheduler.status(applicationContext))
+                    "previewPreAlert" -> {
+                        val sound = call.argument<String>("sound") ?: "voice"
+                        val prayer = call.argument<Int>("prayer") ?: 2
+                        result.success(
+                            AudioPlayService.start(
+                                applicationContext, PreAlertScheduler.soundPath(sound, prayer),
+                                "تجربة التنبيه", PreAlertScheduler.spokenText(prayer), "prealert_preview"
+                            )
+                        )
+                    }
+                    "ttsArabicStatus" -> {
+                        // -1 unknown (never tried), 1 ok, 0 missing
+                        val st = WidgetUtils.widgetState(applicationContext)
+                        result.success(if (!st.contains("tts_arabic_ok")) -1 else if (st.getBoolean("tts_arabic_ok", false)) 1 else 0)
+                    }
+                    "openTtsSettings" -> {
+                        val ok = try {
+                            startActivity(Intent("com.android.settings.TTS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
+                        } catch (e: Exception) {
+                            try {
+                                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=com.google.android.tts")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
+                            } catch (e2: Exception) { false }
+                        }
+                        result.success(ok)
+                    }
                     "rescheduleAdhan" -> {
                         AdhanScheduler.schedule(applicationContext)
+                        PreAlertScheduler.schedule(applicationContext)
                         result.success(true)
                     }
                     "previewAdhan" -> {
