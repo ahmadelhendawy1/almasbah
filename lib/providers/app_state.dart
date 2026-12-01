@@ -5,6 +5,7 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:geolocator/geolocator.dart';
@@ -66,11 +67,14 @@ class AppState extends ChangeNotifier {
   String _cityKey = 'cairo';
   double? _gpsLat;
   double? _gpsLng;
+  String? _gpsName; // e.g. الإسكندرية
   String _methodOverride = 'auto'; // auto | egypt | makkah | mwl
   int _timeOffset = 0; // minutes: 0 auto (phone), +60 / -60 manual summer/winter
   bool _prayerAtTime = true;
   int _prayerBefore = 0; // minutes, 0 = off
-  String _preSound = 'voice'; // voice | chime_1..4 | notification
+  String _preSound = 'recorded'; // recorded | voice | chime_1..4 | notification
+  bool _fajrHaram = true; // Fajr alert = «الصلاة خير من النوم» from Makkah
+  bool _qiyam = false; // Qiyam al-Layl alarm (last third of the night)
   bool _afterPrayerAzkar = true;
 
   /// Navigation request for HomeScreen (0 counter, 1 library, 2 mushaf, 3 prayer, 4 settings)
@@ -127,7 +131,7 @@ class AppState extends ChangeNotifier {
   /// calculation method and summer/winter adjustment applied.
   City get city {
     final City base = (_cityKey == 'gps' && hasGps)
-        ? City('gps', 'موقعي الحالي (GPS)', _gpsLat!, _gpsLng!,
+        ? City('gps', '${_gpsName ?? 'موقعي الحالي'} (تلقائي)', _gpsLat!, _gpsLng!,
             PrayerTimesCalculator.methodForCoords(_gpsLat!, _gpsLng!))
         : PrayerTimesCalculator.cityByKey(_cityKey);
     final method = _methodOverride == 'auto' ? base.method : _methodOverride;
@@ -136,6 +140,8 @@ class AppState extends ChangeNotifier {
   bool get prayerAtTime => _prayerAtTime;
   int get prayerBefore => _prayerBefore;
   String get preSound => _preSound;
+  bool get fajrHaram => _fajrHaram;
+  bool get qiyam => _qiyam;
   bool get afterPrayerAzkar => _afterPrayerAzkar;
 
   bool get exactAlarmsAllowed => NotificationService().exactAllowed;
@@ -176,6 +182,7 @@ class AppState extends ChangeNotifier {
   // ---------------------------------------------------------------- init
   Future<void> initialize() async {
     await _loadState();
+    unawaited(_nameGpsIfNeeded());
     _tapSub = NotificationService().onTap.listen(handlePayload);
     final launch = NotificationService().launchPayload;
     if (launch != null) handlePayload(launch);
@@ -286,11 +293,19 @@ class AppState extends ChangeNotifier {
       _cityKey = prefs.getString('cityKey') ?? 'cairo';
       _gpsLat = prefs.getDouble('gpsLat');
       _gpsLng = prefs.getDouble('gpsLng');
+      _gpsName = prefs.getString('gpsName');
       _methodOverride = prefs.getString('methodOverride') ?? 'auto';
       _timeOffset = prefs.getInt('timeOffset') ?? 0;
       _prayerAtTime = prefs.getBool('prayerAtTime') ?? true;
       _prayerBefore = prefs.getInt('prayerBefore') ?? 10;
-      _preSound = prefs.getString('preAlertSound') ?? 'voice';
+      _preSound = prefs.getString('preAlertSound') ?? 'recorded';
+      // v2.11 had only the phone voice: move everyone to the real recordings once
+      if (prefs.getBool('preSoundV2') != true) {
+        if (_preSound == 'voice') _preSound = 'recorded';
+        await prefs.setBool('preSoundV2', true);
+      }
+      _fajrHaram = prefs.getBool('fajrHaram') ?? true;
+      _qiyam = prefs.getBool('qiyamAlarm') ?? false;
       _afterPrayerAzkar = prefs.getBool('afterPrayerAzkar') ?? true;
 
       notifyListeners();
@@ -364,11 +379,14 @@ class AppState extends ChangeNotifier {
       await prefs.setString('cityKey', _cityKey);
       if (_gpsLat != null) await prefs.setDouble('gpsLat', _gpsLat!);
       if (_gpsLng != null) await prefs.setDouble('gpsLng', _gpsLng!);
+      if (_gpsName != null) await prefs.setString('gpsName', _gpsName!);
       await prefs.setString('methodOverride', _methodOverride);
       await prefs.setInt('timeOffset', _timeOffset);
       await prefs.setBool('prayerAtTime', _prayerAtTime);
       await prefs.setInt('prayerBefore', _prayerBefore);
       await prefs.setString('preAlertSound', _preSound);
+      await prefs.setBool('fajrHaram', _fajrHaram);
+      await prefs.setBool('qiyamAlarm', _qiyam);
       await prefs.setBool('afterPrayerAzkar', _afterPrayerAzkar);
     } catch (e) {
       debugPrint('Error saving state: $e');
@@ -600,7 +618,11 @@ class AppState extends ChangeNotifier {
     // choice keeps the old notification-sound alert
     final nativePre = _prayerBefore > 0 && _preSound != 'notification';
     await NativeBridge.configurePreAlert(
-        enabled: nativePre, minutes: _prayerBefore, sound: _preSound);
+        enabled: nativePre,
+        minutes: _prayerBefore,
+        sound: _preSound,
+        fajrHaram: _fajrHaram,
+        qiyam: _qiyam);
     await NotificationService().schedulePrayers(
       days: days.map((d) => d.fivePrayers).toList(),
       names: PrayerTimesCalculator.fivePrayerNamesAr,
@@ -703,6 +725,13 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  void setPreAlertExtras({bool? fajrHaram, bool? qiyam}) {
+    if (fajrHaram != null) _fajrHaram = fajrHaram;
+    if (qiyam != null) _qiyam = qiyam;
+    notifyListeners();
+    _saveState().then((_) => _applyPrayers());
+  }
+
   void setPreSound(String sound) {
     _preSound = sound;
     notifyListeners();
@@ -728,6 +757,53 @@ class AppState extends ChangeNotifier {
       await _applyPrayers();
       _syncWidgetsNow();
     });
+  }
+
+  /// Name of the place for a GPS position: the phone's geocoder (Arabic),
+  /// otherwise the nearest listed city (within 60 km).
+  Future<String?> _resolvePlaceName(double lat, double lng) async {
+    final g = await NativeBridge.placeName(lat, lng);
+    if (g != null && g.isNotEmpty) {
+      return g.replaceAll(RegExp(r'^(محافظة|مدينة)\s+'), '');
+    }
+    return _nearestCityName(lat, lng);
+  }
+
+  String? _nearestCityName(double lat, double lng) {
+    double best = double.infinity;
+    City? bestCity;
+    for (final c in PrayerTimesCalculator.cities) {
+      final d = _distKm(lat, lng, c.lat, c.lng);
+      if (d < best) {
+        best = d;
+        bestCity = c;
+      }
+    }
+    if (bestCity == null || best > 60) return null;
+    return bestCity.nameAr.split('،').first.trim();
+  }
+
+  static double _distKm(double a1, double o1, double a2, double o2) {
+    const r = 6371.0;
+    final p1 = a1 * math.pi / 180, p2 = a2 * math.pi / 180;
+    final dp = (a2 - a1) * math.pi / 180, dl = (o2 - o1) * math.pi / 180;
+    final h = math.sin(dp / 2) * math.sin(dp / 2) +
+        math.cos(p1) * math.cos(p2) * math.sin(dl / 2) * math.sin(dl / 2);
+    return 2 * r * math.asin(math.min(1, math.sqrt(h)));
+  }
+
+  /// Older installs saved GPS without a place name: name it once.
+  Future<void> _nameGpsIfNeeded() async {
+    if (_cityKey != 'gps' || !hasGps || _gpsName != null) return;
+    _gpsName = _nearestCityName(_gpsLat!, _gpsLng!);
+    if (_gpsName != null) notifyListeners();
+    final g = await _resolvePlaceName(_gpsLat!, _gpsLng!);
+    if (g != null) _gpsName = g;
+    if (_gpsName != null) {
+      notifyListeners();
+      await _saveState();
+      _syncWidgetsNow();
+    }
   }
 
   /// Detects the location by GPS. Returns null on success or an Arabic error message.
@@ -762,6 +838,7 @@ class AppState extends ChangeNotifier {
       if (pos == null) return 'تعذّر تحديد الموقع، حاول في مكان مفتوح';
       _gpsLat = pos.latitude;
       _gpsLng = pos.longitude;
+      _gpsName = await _resolvePlaceName(pos.latitude, pos.longitude);
       setPrayerSettings(cityKey: 'gps');
       return null;
     } catch (e) {

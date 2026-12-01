@@ -70,7 +70,7 @@ class AudioPlayService : Service(), SensorEventListener {
     private val handler = Handler(Looper.getMainLooper())
     private var startedAt = 0L
     private var tts: TextToSpeech? = null
-    private var pendingSpeech: String? = null
+    private val queue = ArrayDeque<String>()
     private var curKind = "adhan"
     private var curTitle = ""
     private var curText = ""
@@ -96,14 +96,10 @@ class AudioPlayService : Service(), SensorEventListener {
         releaseTts()
         curKind = kind; curTitle = title; curText = text
         startedAt = System.currentTimeMillis()
-        if (path.startsWith("tts:")) {
-            // soft chime first, then the spoken alert
-            pendingSpeech = path.removePrefix("tts:")
-            play("raw:chime_2")
-        } else {
-            pendingSpeech = null
-            play(path)
-        }
+        // a path can be a sequence: "raw:chime_2|raw:pre_2|gap:700|raw:pre_2"
+        queue.clear()
+        queue.addAll(path.split("|").filter { it.isNotBlank() })
+        afterSound()
         if (kind == "adhan" || kind.startsWith("prealert")) {
             if (WidgetUtils.widgetState(this).getBoolean("adhan_volume_stop", true)) setupVolumeStop()
             if (WidgetUtils.widgetState(this).getBoolean("adhan_flip_stop", true)) setupFlipStop()
@@ -131,6 +127,13 @@ class AudioPlayService : Service(), SensorEventListener {
                     "chime_2" -> R.raw.chime_2
                     "chime_3" -> R.raw.chime_3
                     "chime_4" -> R.raw.chime_4
+                    "pre_0" -> R.raw.pre_0
+                    "pre_1" -> R.raw.pre_1
+                    "pre_2" -> R.raw.pre_2
+                    "pre_3" -> R.raw.pre_3
+                    "pre_4" -> R.raw.pre_4
+                    "pre_jumuah" -> R.raw.pre_jumuah
+                    "fajr_haram" -> R.raw.fajr_haram
                     else -> R.raw.salawat_1
                 }
                 mp.setDataSource(this, Uri.parse("android.resource://$packageName/$res"))
@@ -147,14 +150,15 @@ class AudioPlayService : Service(), SensorEventListener {
         }
     }
 
+    /** Plays the next item of the sequence, or stops when it is empty. */
     private fun afterSound() {
-        val s = pendingSpeech
-        pendingSpeech = null
-        if (s != null) {
-            releasePlayer()
-            speak(s)
-        } else {
-            stopEverything()
+        releasePlayer()
+        val next = queue.removeFirstOrNull() ?: run { stopEverything(); return }
+        when {
+            next.startsWith("gap:") ->
+                handler.postDelayed({ afterSound() }, next.removePrefix("gap:").toLongOrNull() ?: 600L)
+            next.startsWith("tts:") -> speak(next.removePrefix("tts:"))
+            else -> play(next)
         }
     }
 
@@ -164,14 +168,15 @@ class AudioPlayService : Service(), SensorEventListener {
             tts = TextToSpeech(this) { status ->
                 val t = tts
                 if (t == null || status != TextToSpeech.SUCCESS) {
-                    markTts(false); stopEverything(); return@TextToSpeech
+                    markTts(false); releaseTts(); afterSound(); return@TextToSpeech
                 }
                 var r = t.setLanguage(Locale("ar", "EG"))
                 if (r < 0) r = t.setLanguage(Locale("ar"))
                 if (r < 0) {
-                    // no Arabic voice on this phone: ring a bell instead
+                    // no Arabic voice on this phone: ring a bell instead of the words
                     markTts(false)
                     releaseTts()
+                    queue.removeAll { it.startsWith("tts:") }
                     play("raw:chime_3")
                     return@TextToSpeech
                 }
@@ -185,16 +190,14 @@ class AudioPlayService : Service(), SensorEventListener {
                 t.setSpeechRate(0.85f)
                 t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(id: String?) {}
-                    override fun onDone(id: String?) { if (id == "pre2") handler.post { stopEverything() } }
+                    override fun onDone(id: String?) { handler.post { releaseTts(); afterSound() } }
                     @Deprecated("old api")
-                    override fun onError(id: String?) { handler.post { stopEverything() } }
+                    override fun onError(id: String?) { handler.post { releaseTts(); afterSound() } }
                 })
-                t.speak(text, TextToSpeech.QUEUE_FLUSH, null, "pre1")
-                t.playSilentUtterance(700, TextToSpeech.QUEUE_ADD, "gap")
-                t.speak(text, TextToSpeech.QUEUE_ADD, null, "pre2")
+                t.speak(text, TextToSpeech.QUEUE_FLUSH, null, "say")
             }
         } catch (e: Exception) {
-            markTts(false); stopEverything()
+            markTts(false); afterSound()
         }
     }
 
@@ -310,7 +313,7 @@ class AudioPlayService : Service(), SensorEventListener {
     private fun stopEverything() {
         handler.removeCallbacksAndMessages(null)
         val wasPreAlert = curKind == "prealert"
-        pendingSpeech = null
+        queue.clear()
         releasePlayer()
         releaseTts()
         if (wasPreAlert) PreAlertScheduler.quietNotification(this, curTitle, curText)

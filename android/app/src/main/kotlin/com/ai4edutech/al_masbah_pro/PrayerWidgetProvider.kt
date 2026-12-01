@@ -20,6 +20,8 @@ class PrayerWidgetProvider : AppWidgetProvider() {
         const val ACTION_REFRESH = "com.ai4edutech.al_masbah_pro.PRAYER_REFRESH"
         private val NAME_IDS = intArrayOf(R.id.p_name0, R.id.p_name1, R.id.p_name2, R.id.p_name3, R.id.p_name4, R.id.p_name5)
         private val TIME_IDS = intArrayOf(R.id.p_time0, R.id.p_time1, R.id.p_time2, R.id.p_time3, R.id.p_time4, R.id.p_time5)
+        private val ICONS = arrayOf("🌄", "🌅", "☀️", "🌤️", "🌇", "🌃")
+        private val ICON_IDS = intArrayOf(R.id.p_icon0, R.id.p_icon1, R.id.p_icon2, R.id.p_icon3, R.id.p_icon4, R.id.p_icon5)
         private val GOLD = Color.parseColor("#F2C94C")
         private val WHITE = Color.parseColor("#F5F1E6")
         private val DIM = Color.parseColor("#8FB5A3")
@@ -98,7 +100,7 @@ class PrayerWidgetProvider : AppWidgetProvider() {
                     if (i == 1) continue
                     val t = row.getLong(i)
                     if (t > now) {
-                        nextMs = t; nextName = names.getString(i)
+                        nextMs = t; nextName = "${ICONS[i]} " + names.getString(i)
                         nextSlot = if (d == dayIdx) i else -1
                         break@outer
                     }
@@ -114,6 +116,8 @@ class PrayerWidgetProvider : AppWidgetProvider() {
                     else -> WHITE
                 }
                 views.setTextColor(NAME_IDS[i], color)
+                // the next prayer's icon is a bit bigger
+                views.setTextViewTextSize(ICON_IDS[i], android.util.TypedValue.COMPLEX_UNIT_SP, if (i == nextSlot) 21f else 16f)
                 views.setTextColor(TIME_IDS[i], color)
             }
 

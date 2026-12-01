@@ -158,10 +158,17 @@ class NativeBridge {
     required bool enabled,
     required int minutes,
     required String sound,
+    required bool fajrHaram,
+    required bool qiyam,
   }) async {
     try {
-      await _channel.invokeMethod('configurePreAlert',
-          {'enabled': enabled, 'minutes': minutes, 'sound': sound});
+      await _channel.invokeMethod('configurePreAlert', {
+        'enabled': enabled,
+        'minutes': minutes,
+        'sound': sound,
+        'fajrHaram': fajrHaram,
+        'qiyam': qiyam,
+      });
     } catch (e) {
       debugPrint('configurePreAlert failed: $e');
     }
@@ -199,6 +206,21 @@ class NativeBridge {
     try {
       await _channel.invokeMethod('openTtsSettings');
     } catch (_) {}
+  }
+
+  static Future<void> openUrl(String url) async {
+    try {
+      await _channel.invokeMethod('openUrl', {'url': url});
+    } catch (_) {}
+  }
+
+  /// Arabic place name for a GPS position (Android Geocoder), or null.
+  static Future<String?> placeName(double lat, double lng) async {
+    try {
+      return await _channel.invokeMethod<String>('placeName', {'lat': lat, 'lng': lng});
+    } catch (_) {
+      return null;
+    }
   }
 
   static Future<void> stopAudio() async {

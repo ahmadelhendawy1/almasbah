@@ -29,6 +29,8 @@
         android:layout_marginTop="6dp" android:orientation="horizontal" android:gravity="center_vertical">
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:orientation="vertical" android:gravity="center">
+            <TextView android:id="@+id/p_icon0" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textSize="16sp" android:maxLines="1" android:includeFontPadding="false" android:text="🌄" />
             <TextView android:id="@+id/p_name0" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:textColor="#F5F1E6" android:textSize="11sp" android:maxLines="1" android:text="-" />
             <TextView android:id="@+id/p_time0" android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -36,6 +38,8 @@
         </LinearLayout>
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:orientation="vertical" android:gravity="center">
+            <TextView android:id="@+id/p_icon1" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textSize="16sp" android:maxLines="1" android:includeFontPadding="false" android:text="🌅" />
             <TextView android:id="@+id/p_name1" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:textColor="#F5F1E6" android:textSize="11sp" android:maxLines="1" android:text="-" />
             <TextView android:id="@+id/p_time1" android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -43,6 +47,8 @@
         </LinearLayout>
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:orientation="vertical" android:gravity="center">
+            <TextView android:id="@+id/p_icon2" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textSize="16sp" android:maxLines="1" android:includeFontPadding="false" android:text="☀️" />
             <TextView android:id="@+id/p_name2" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:textColor="#F5F1E6" android:textSize="11sp" android:maxLines="1" android:text="-" />
             <TextView android:id="@+id/p_time2" android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -50,6 +56,8 @@
         </LinearLayout>
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:orientation="vertical" android:gravity="center">
+            <TextView android:id="@+id/p_icon3" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textSize="16sp" android:maxLines="1" android:includeFontPadding="false" android:text="🌤️" />
             <TextView android:id="@+id/p_name3" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:textColor="#F5F1E6" android:textSize="11sp" android:maxLines="1" android:text="-" />
             <TextView android:id="@+id/p_time3" android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -57,6 +65,8 @@
         </LinearLayout>
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:orientation="vertical" android:gravity="center">
+            <TextView android:id="@+id/p_icon4" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textSize="16sp" android:maxLines="1" android:includeFontPadding="false" android:text="🌇" />
             <TextView android:id="@+id/p_name4" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:textColor="#F5F1E6" android:textSize="11sp" android:maxLines="1" android:text="-" />
             <TextView android:id="@+id/p_time4" android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -64,6 +74,8 @@
         </LinearLayout>
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:orientation="vertical" android:gravity="center">
+            <TextView android:id="@+id/p_icon5" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textSize="16sp" android:maxLines="1" android:includeFontPadding="false" android:text="🌃" />
             <TextView android:id="@+id/p_name5" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:textColor="#F5F1E6" android:textSize="11sp" android:maxLines="1" android:text="-" />
             <TextView android:id="@+id/p_time5" android:layout_width="wrap_content" android:layout_height="wrap_content"

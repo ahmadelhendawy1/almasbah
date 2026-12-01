@@ -87,6 +87,7 @@
         <receiver android:name=".PreAlertReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="com.ai4edutech.al_masbah_pro.PREALERT_FIRE" />
+                <action android:name="com.ai4edutech.al_masbah_pro.QIYAM_FIRE" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.TIME_SET" />

@@ -360,6 +360,8 @@ class _PrayerScreenState extends State<PrayerScreen> {
             const SizedBox(height: 8),
             _PreAlertSoundSection(themeData: themeData),
           ],
+          const SizedBox(height: 8),
+          _QiyamToggle(themeData: themeData),
           if (!appState.exactAlarmsAllowed) ...[
             const SizedBox(height: 10),
             _WarningCard(
@@ -946,7 +948,8 @@ class _PreAlertSoundSection extends StatefulWidget {
 class _PreAlertSoundSectionState extends State<_PreAlertSoundSection>
     with WidgetsBindingObserver {
   static const _options = <List<String>>[
-    ['voice', '🗣️', 'صوت: «اقتربت صلاة العصر»'],
+    ['recorded', '🎙️', 'صوت مسجّل: «اقتربت صلاة …»'],
+    ['voice', '🗣️', 'نطق الموبايل الآلي'],
     ['chime_1', '🔔', 'جرس هادئ'],
     ['chime_2', '🎵', 'نغمتين ناعمين'],
     ['chime_3', '🎶', 'تلات نغمات طالعة'],
@@ -1061,6 +1064,15 @@ class _PreAlertSoundSectionState extends State<_PreAlertSoundSection>
                 ),
               ),
             ),
+          if (current != 'notification') ...[
+            Divider(color: t.glassBorder, height: 14),
+            _extraRow(t, '🕋', 'الفجر: «الصلاة خير من النوم» من الحرم المكي',
+                appState.fajrHaram, (v) => appState.setPreAlertExtras(fajrHaram: v),
+                () => NativeBridge.previewPreAlert('fajr_haram', 0)),
+            if (current == 'recorded')
+              _extraRow(t, '🕌', 'يوم الجمعة: «اقتربت صلاة الجمعة» بدل الظهر', null, null,
+                  () => NativeBridge.previewPreAlert('jumuah', 1)),
+          ],
           if (current == 'voice' && _tts == 0) ...[
             const SizedBox(height: 6),
             Container(
@@ -1096,6 +1108,79 @@ class _PreAlertSoundSectionState extends State<_PreAlertSoundSection>
               style: TextStyle(fontSize: 11.5, color: t.textSecondary, height: 1.5),
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+Widget _extraRow(AppThemeData t, String icon, String label, bool? value,
+    ValueChanged<bool>? onChanged, VoidCallback onPlay) {
+  return Row(
+    children: [
+      Text(icon, style: const TextStyle(fontSize: 18)),
+      const SizedBox(width: 8),
+      Expanded(
+        child: Text(label, style: TextStyle(fontSize: 13.5, color: t.textPrimary)),
+      ),
+      IconButton(
+        visualDensity: VisualDensity.compact,
+        icon: Icon(Icons.play_circle_outline_rounded, color: t.accentPrimary),
+        onPressed: onPlay,
+      ),
+      if (value != null)
+        Switch(value: value, activeColor: t.accentPrimary, onChanged: onChanged)
+      else
+        const SizedBox(width: 8),
+    ],
+  );
+}
+
+/// 🌙 Qiyam al-Layl alarm at the start of the last third of the night.
+class _QiyamToggle extends StatelessWidget {
+  final AppThemeData themeData;
+  const _QiyamToggle({required this.themeData});
+
+  @override
+  Widget build(BuildContext context) {
+    final appState = context.watch<AppState>();
+    final t = themeData;
+    final days = PrayerTimesCalculator.forDays(appState.city, 2);
+    final maghrib = days[0].fivePrayers[3];
+    final fajr = days[1].fivePrayers[0];
+    final start = fajr.subtract(Duration(milliseconds: fajr.difference(maghrib).inMilliseconds ~/ 3));
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+      decoration: BoxDecoration(
+        color: t.glassBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: t.glassBorder),
+      ),
+      child: Row(
+        children: [
+          const Text('🌙', style: TextStyle(fontSize: 20)),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('تنبيه قيام الليل',
+                    style: TextStyle(fontSize: 15, color: t.textPrimary)),
+                Text('أول الثلث الأخير من الليل: ${PrayerTimesCalculator.formatTime(start)}',
+                    style: TextStyle(fontSize: 11.5, color: t.textSecondary)),
+              ],
+            ),
+          ),
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            icon: Icon(Icons.play_circle_outline_rounded, color: t.accentPrimary),
+            onPressed: () => NativeBridge.previewPreAlert('qiyam', 0),
+          ),
+          Switch(
+            value: appState.qiyam,
+            activeColor: t.accentPrimary,
+            onChanged: (v) => appState.setPreAlertExtras(qiyam: v),
+          ),
         ],
       ),
     );

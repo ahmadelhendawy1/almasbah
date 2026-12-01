@@ -59,18 +59,46 @@ class MainActivity : FlutterActivity() {
                             applicationContext,
                             call.argument<Boolean>("enabled") ?: false,
                             call.argument<Int>("minutes") ?: 0,
-                            call.argument<String>("sound") ?: "voice"
+                            call.argument<String>("sound") ?: "recorded",
+                            call.argument<Boolean>("fajrHaram") ?: true,
+                            call.argument<Boolean>("qiyam") ?: false
                         )
                         result.success(true)
                     }
                     "preAlertStatus" -> result.success(PreAlertScheduler.status(applicationContext))
+                    "openUrl" -> {
+                        try {
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(call.argument<String>("url") ?: "")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            result.success(true)
+                        } catch (e: Exception) { result.success(false) }
+                    }
+                    "placeName" -> {
+                        val lat = call.argument<Double>("lat") ?: 0.0
+                        val lng = call.argument<Double>("lng") ?: 0.0
+                        Thread {
+                            val name = try {
+                                @Suppress("DEPRECATION")
+                                val list = android.location.Geocoder(applicationContext, java.util.Locale("ar"))
+                                    .getFromLocation(lat, lng, 1)
+                                val a = list?.firstOrNull()
+                                (a?.locality ?: a?.subAdminArea ?: a?.adminArea)?.trim()
+                            } catch (e: Exception) { null }
+                            runOnUiThread { result.success(name) }
+                        }.start()
+                    }
                     "previewPreAlert" -> {
-                        val sound = call.argument<String>("sound") ?: "voice"
+                        val sound = call.argument<String>("sound") ?: "recorded"
                         val prayer = call.argument<Int>("prayer") ?: 2
+                        val path = when (sound) {
+                            "qiyam" -> PreAlertScheduler.QIYAM_SOUND
+                            "fajr_haram" -> "raw:fajr_haram"
+                            "jumuah" -> "raw:chime_2|raw:pre_jumuah"
+                            else -> PreAlertScheduler.soundPath(applicationContext, sound, prayer)
+                        }
                         result.success(
                             AudioPlayService.start(
-                                applicationContext, PreAlertScheduler.soundPath(sound, prayer),
-                                "تجربة التنبيه", PreAlertScheduler.spokenText(prayer), "prealert_preview"
+                                applicationContext, path, "تجربة التنبيه",
+                                "اضغط زر الصوت للإيقاف", "prealert_preview"
                             )
                         )
                     }

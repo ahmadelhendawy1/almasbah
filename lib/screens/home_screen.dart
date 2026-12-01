@@ -375,21 +375,8 @@ class _CounterView extends StatelessWidget {
           ),
         ),
 
-        // Footer + Space for bottom nav bar
-        Padding(
-          // extendBody: padding.bottom = bottom nav bar + system navigation bar
-          padding: EdgeInsets.only(
-              bottom: MediaQuery.of(context).padding.bottom + 6, top: 2),
-          child: Text(
-            'Ai4edutech.com • v2.11',
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w500,
-              color: themeData.textSecondary.withOpacity(0.5),
-              letterSpacing: 1.2,
-            ),
-          ),
-        ),
+        // space for the bottom nav bar + system navigation bar
+        SizedBox(height: MediaQuery.of(context).padding.bottom + 6),
       ],
     );
   }

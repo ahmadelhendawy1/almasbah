@@ -647,9 +647,28 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 4),
-          Text(
-            '${l10n.get("version")} 2.11.0',
-            style: TextStyle(fontSize: 12, color: themeData.textSecondary),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                '${l10n.get("version")} 2.12.0',
+                style: TextStyle(fontSize: 12, color: themeData.textSecondary),
+              ),
+              Text('  •  ', style: TextStyle(fontSize: 12, color: themeData.textSecondary)),
+              InkWell(
+                onTap: () => NativeBridge.openUrl('https://ai4edutech.com'),
+                child: Text(
+                  '🌐 ai4edutech.com',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.bold,
+                    color: themeData.accentPrimary,
+                    decoration: TextDecoration.underline,
+                    decorationColor: themeData.accentPrimary,
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 8),
           Text(
